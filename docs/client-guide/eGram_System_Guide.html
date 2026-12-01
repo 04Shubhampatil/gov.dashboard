@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>e-Gram System Guide — Android App & Web Dashboard</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  :root {
+    --ink:#0F172A; --muted:#475569; --soft:#64748B; --line:#E2E8F0; --bg:#F8FAFC;
+    --blue:#2563EB; --blue-l:#EFF6FF; --indigo:#4F46E5; --green:#16A34A; --green-l:#F0FDF4;
+    --amber:#D97706; --amber-l:#FFFBEB; --red:#DC2626; --purple:#7C3AED;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", Arial, sans-serif; color: var(--ink); font-size: 10.4pt; line-height: 1.55; margin: 0; }
+  h1, h2, h3, h4 { color: var(--ink); line-height: 1.25; margin: 0; }
+  h1 { font-size: 21pt; font-weight: 800; }
+  h2 { font-size: 15.5pt; font-weight: 800; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--blue); }
+  h3 { font-size: 12pt; font-weight: 700; margin: 5mm 0 2mm; color: #1E3A8A; }
+  h4 { font-size: 10.6pt; font-weight: 700; margin: 3mm 0 1.5mm; }
+  p { margin: 0 0 2.4mm; }
+  ul, ol { margin: 0 0 2.6mm; padding-left: 6mm; }
+  li { margin: 0 0 1mm; }
+  .section { page-break-before: always; }
+  .avoid { break-inside: avoid; page-break-inside: avoid; }
+  .muted { color: var(--muted); }
+  .small { font-size: 9pt; }
+  .mr { font-family: "Nirmala UI", "Noto Sans Devanagari", "Segoe UI", sans-serif; }
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 4mm; font-size: 9.4pt; }
+  th, td { border: 1px solid var(--line); padding: 1.8mm 2.2mm; text-align: left; vertical-align: top; }
+  th { background: #F1F5F9; font-weight: 700; color: #1E293B; }
+  tr { break-inside: avoid; }
+  .tag { display: inline-block; font-size: 8pt; font-weight: 700; padding: 0.4mm 2mm; border-radius: 3mm; margin-right: 1mm; }
+  .t-web { background: var(--blue-l); color: var(--blue); }
+  .t-app { background: var(--green-l); color: var(--green); }
+  .t-both { background: #F5F3FF; color: var(--purple); }
+  .t-soon { background: var(--amber-l); color: var(--amber); }
+  .box { border: 1px solid var(--line); border-radius: 3mm; padding: 3.2mm 4mm; margin: 2mm 0 4mm; background: #fff; break-inside: avoid; }
+  .note { border-left: 4px solid var(--blue); background: var(--blue-l); padding: 2.6mm 3.6mm; margin: 2.5mm 0 4mm; border-radius: 0 2mm 2mm 0; break-inside: avoid; }
+  .note.warn { border-color: var(--amber); background: var(--amber-l); }
+  .note.ok { border-color: var(--green); background: var(--green-l); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
+  .card { border: 1px solid var(--line); border-radius: 3mm; padding: 3mm 3.4mm; break-inside: avoid; background:#fff; }
+  .card h4 { margin-top: 0; }
+  .steps { counter-reset: s; list-style: none; padding-left: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 9mm; margin-bottom: 2mm; break-inside: avoid; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 0.2mm; width: 6mm; height: 6mm; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; font-size: 8.6pt; display: flex; align-items: center; justify-content: center; }
+  .diagram { margin: 2mm 0 4mm; text-align: center; break-inside: avoid; }
+  .diagram svg { max-width: 100%; height: auto; }
+  .caption { font-size: 8.6pt; color: var(--soft); margin-top: 1mm; }
+  /* cover */
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover-top { padding-top: 22mm; }
+  .cover .kicker { font-size: 10pt; letter-spacing: 2px; text-transform: uppercase; color: var(--blue); font-weight: 700; }
+  .cover h1 { font-size: 30pt; margin: 4mm 0 3mm; }
+  .cover .sub { font-size: 13pt; color: var(--muted); max-width: 150mm; }
+  .cover .band { height: 3mm; border-radius: 2mm; background: linear-gradient(90deg, #FF9933 0 33%, #FFFFFF 33% 66%, #138808 66% 100%); border: 1px solid var(--line); margin: 8mm 0; width: 90mm; }
+  .cover .meta { font-size: 10pt; color: var(--muted); }
+  .cover .meta b { color: var(--ink); }
+  .cover-boxes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
+  .cover-boxes .card { text-align: left; }
+  .cover-boxes .card .big { font-size: 15pt; font-weight: 800; color: var(--blue); }
+  .toc { columns: 2; column-gap: 8mm; font-size: 10pt; }
+  .toc div { break-inside: avoid; padding: 1mm 0; border-bottom: 1px dotted var(--line); }
+  .toc b { color: var(--blue); display: inline-block; width: 7mm; }
+  .kv td:first-child { width: 38%; font-weight: 600; background: #FAFAFA; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: #F1F5F9; padding: 0.2mm 1mm; border-radius: 1mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<div class="cover">
+  <div class="cover-top">
+    <div class="kicker">System Guide · Client Edition</div>
+    <h1>e-Gram<br>Gram Panchayat Digital Platform</h1>
+    <div class="sub">How the Android app and the web dashboard work together: features, user roles, workflows, data flow and API integration, explained step by step.</div>
+    <div class="band"></div>
+    <div class="meta"><b>Product:</b> <span class="mr">आपले सरकार ई-ग्राम</span> · Android app + Web dashboard + Central server<br>
+      <b>Document version:</b> 1.0 · <b>Date:</b> 30 November 2026</div>
+  </div>
+  <div>
+    <div class="cover-boxes">
+      <div class="card"><div class="big">2</div>Web panels: Super Admin (state level) and Gram Panchayat Admin</div>
+      <div class="card"><div class="big">1</div>Android app for staff, citizens and guests, in Marathi, English and Hindi</div>
+      <div class="card"><div class="big">33</div>Statutory registers (<span class="mr">नमुना १ ते ३३</span>) on one shared database</div>
+    </div>
+    <p class="small muted" style="margin-top:6mm">This document describes the system as delivered. Items marked <span class="tag t-soon">Planned</span> are listed in the menus but not yet active.</p>
+  </div>
+</div>
+
+<!-- ============================== CONTENTS ============================== -->
+<div class="section">
+  <h2>Contents</h2>
+  <div class="toc">
+    <div><b>1</b> Executive summary</div>
+    <div><b>2</b> The system at a glance</div>
+    <div><b>3</b> Users, roles and access</div>
+    <div><b>4</b> Web dashboard: Super Admin panel</div>
+    <div><b>5</b> Web dashboard: Gram Panchayat panel</div>
+    <div><b>6</b> Android app: getting started and sign-in</div>
+    <div><b>7</b> Android app: staff features</div>
+    <div><b>8</b> Android app: citizen and guest features</div>
+    <div><b>9</b> How the app and the dashboard work together</div>
+    <div><b>10</b> Key workflows, step by step</div>
+    <div><b>11</b> Data flow and architecture</div>
+    <div><b>12</b> API integration</div>
+    <div><b>13</b> Security and privacy</div>
+    <div><b>14</b> Languages</div>
+    <div><b>15</b> Deployment requirements</div>
+    <div><b>16</b> Current scope and roadmap</div>
+    <div><b>A</b> Appendix: the 33 namuna registers</div>
+    <div><b>B</b> Appendix: glossary</div>
+  </div>
+
+  <h2 style="margin-top:9mm">1. Executive summary</h2>
+  <p>e-Gram digitises the day-to-day work of a Gram Panchayat (GP): property tax assessment and collection, the 33 statutory registers (<span class="mr">नमुना</span>), certificates, citizen complaints, Gram Sabha meetings and public notices.</p>
+  <p>The platform has three parts that share <b>one central server and one database</b>:</p>
+  <ul>
+    <li><b>Web dashboard</b> for office work. The <b>Super Admin panel</b> is used at state or district level to set up villages, users, permissions and statewide rates. The <b>Gram Panchayat panel</b> is used by each village's office staff for all registers and accounts.</li>
+    <li><b>Android app</b> for work in the field and for citizens. Staff verify properties on site, collect tax, handle complaints and certificates, run Gram Sabhas and open all 33 registers. Citizens check their property tax, apply for certificates and file complaints from their phones.</li>
+    <li><b>Central server (API)</b>, which stores everything, applies the rules (tax formulas, validations, permissions) and serves both the app and the dashboard.</li>
+  </ul>
+  <div class="note ok"><b>Key benefit:</b> data is entered once and is visible everywhere straight away. A tax receipt issued in the app shows up on the office dashboard at once. A certificate approved in the office appears in the citizen's app on the next refresh.</div>
+  <div class="grid3">
+    <div class="card"><h4>For the Gram Panchayat</h4>Complete statutory registers, automatic tax calculation, live collection figures, fewer paper files.</div>
+    <div class="card"><h4>For field staff</h4>Verification with photos and GPS, on-the-spot receipts, every register in the pocket.</div>
+    <div class="card"><h4>For citizens</h4>Property dues, certificate applications and complaint tracking without visiting the office.</div>
+  </div>
+</div>
+
+<!-- ============================== 2. AT A GLANCE ============================== -->
+<div class="section">
+  <h2>2. The system at a glance</h2>
+  <div class="diagram">
+    <svg viewBox="0 0 760 360" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="12">
+      <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#64748B"/></marker></defs>
+      <!-- users -->
+      <rect x="10" y="20" width="170" height="70" rx="10" fill="#EFF6FF" stroke="#2563EB"/>
+      <text x="95" y="48" text-anchor="middle" font-weight="700" fill="#1E3A8A">Super Admin</text>
+      <text x="95" y="68" text-anchor="middle" fill="#475569">State / district office</text>
+      <rect x="10" y="110" width="170" height="70" rx="10" fill="#EFF6FF" stroke="#2563EB"/>
+      <text x="95" y="138" text-anchor="middle" font-weight="700" fill="#1E3A8A">GP office staff</text>
+      <text x="95" y="158" text-anchor="middle" fill="#475569">Sarpanch · Gram Sevak · Operator</text>
+      <rect x="10" y="200" width="170" height="70" rx="10" fill="#F0FDF4" stroke="#16A34A"/>
+      <text x="95" y="228" text-anchor="middle" font-weight="700" fill="#14532D">Field staff</text>
+      <text x="95" y="248" text-anchor="middle" fill="#475569">Verification · collection</text>
+      <rect x="10" y="290" width="170" height="60" rx="10" fill="#F0FDF4" stroke="#16A34A"/>
+      <text x="95" y="316" text-anchor="middle" font-weight="700" fill="#14532D">Citizens / guests</text>
+      <text x="95" y="335" text-anchor="middle" fill="#475569">Mobile number + OTP</text>
+      <!-- clients -->
+      <rect x="250" y="40" width="190" height="120" rx="12" fill="#fff" stroke="#2563EB" stroke-width="2"/>
+      <text x="345" y="72" text-anchor="middle" font-weight="800" fill="#1E3A8A" font-size="14">Web dashboard</text>
+      <text x="345" y="95" text-anchor="middle" fill="#475569">Super Admin panel</text>
+      <text x="345" y="115" text-anchor="middle" fill="#475569">Gram Panchayat panel</text>
+      <text x="345" y="138" text-anchor="middle" fill="#64748B" font-size="11">React web application</text>
+      <rect x="250" y="200" width="190" height="130" rx="12" fill="#fff" stroke="#16A34A" stroke-width="2"/>
+      <text x="345" y="232" text-anchor="middle" font-weight="800" fill="#14532D" font-size="14">Android app</text>
+      <text x="345" y="255" text-anchor="middle" fill="#475569">Staff mode</text>
+      <text x="345" y="275" text-anchor="middle" fill="#475569">Citizen mode · Guest mode</text>
+      <text x="345" y="300" text-anchor="middle" fill="#64748B" font-size="11">React Native (Expo)</text>
+      <!-- server -->
+      <rect x="520" y="90" width="220" height="130" rx="12" fill="#F5F3FF" stroke="#7C3AED" stroke-width="2"/>
+      <text x="630" y="122" text-anchor="middle" font-weight="800" fill="#4C1D95" font-size="14">Central server (API)</text>
+      <text x="630" y="145" text-anchor="middle" fill="#475569">Rules · tax formulas</text>
+      <text x="630" y="165" text-anchor="middle" fill="#475569">Permissions · validation</text>
+      <text x="630" y="188" text-anchor="middle" fill="#64748B" font-size="11">Node.js / Express · /api/v1</text>
+      <rect x="560" y="260" width="140" height="80" rx="12" fill="#FFFBEB" stroke="#D97706" stroke-width="2"/>
+      <text x="630" y="292" text-anchor="middle" font-weight="800" fill="#78350F">Database</text>
+      <text x="630" y="312" text-anchor="middle" fill="#475569">MySQL + photo files</text>
+      <!-- arrows -->
+      <line x1="180" y1="55" x2="248" y2="80" stroke="#64748B" marker-end="url(#ar)"/>
+      <line x1="180" y1="145" x2="248" y2="120" stroke="#64748B" marker-end="url(#ar)"/>
+      <line x1="180" y1="235" x2="248" y2="250" stroke="#64748B" marker-end="url(#ar)"/>
+      <line x1="180" y1="320" x2="248" y2="295" stroke="#64748B" marker-end="url(#ar)"/>
+      <line x1="440" y1="100" x2="518" y2="140" stroke="#7C3AED" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="440" y1="265" x2="518" y2="180" stroke="#7C3AED" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="630" y1="220" x2="630" y2="258" stroke="#D97706" stroke-width="2" marker-end="url(#ar)"/>
+      <text x="478" y="98" fill="#7C3AED" font-size="11">HTTPS</text>
+      <text x="470" y="250" fill="#7C3AED" font-size="11">HTTPS</text>
+    </svg>
+    <div class="caption">Figure 1. Every user reaches the same server and database through the web dashboard or the Android app.</div>
+  </div>
+
+  <table class="kv">
+    <tr><th colspan="2">Component summary</th></tr>
+    <tr><td>Web dashboard</td><td>Browser-based. Two separate panels with separate logins: Super Admin (statewide setup) and Gram Panchayat (village office work). Every register can be entered, edited, approved and printed here.</td></tr>
+    <tr><td>Android app</td><td>One app with three modes. <b>Staff</b> (GP officials) work in the field. <b>Citizens</b> sign in with their mobile number and an OTP. <b>Guests</b> can browse public village information without signing in.</td></tr>
+    <tr><td>Central server</td><td>A secure REST API at <code>/api/v1</code>. It checks who the user is and what they may do, calculates taxes and saves data. Both front ends use the same API, so the rules are identical everywhere.</td></tr>
+    <tr><td>Database and files</td><td>All records sit in one MySQL database, kept separate per village. Photos (verification, complaints, banners, profiles) are stored as files on the server.</td></tr>
+  </table>
+</div>
+
+<!-- ============================== 3. ROLES ============================== -->
+<div class="section">
+  <h2>3. Users, roles and access</h2>
+  <p>Every user signs in to exactly one context: the Super Admin panel, a Gram Panchayat (one or more villages), or the citizen app. What each user can see and do is controlled by <b>roles and permissions</b>, which the Super Admin manages on the "User Privileges" page.</p>
+  <table>
+    <tr><th style="width:20%">Role</th><th style="width:20%">Where they work</th><th>What they do</th></tr>
+    <tr><td><b>Master Super Admin / Admin</b></td><td><span class="tag t-web">Web</span> Super Admin panel</td><td>Creates villages, users and roles; sets the permission matrix; maintains statewide masters (property types, construction rates, depreciation, light/health tax ranges, funds and account heads). Does not do village accounting.</td></tr>
+    <tr><td><b>Sarpanch</b><br><span class="mr small">सरपंच</span></td><td><span class="tag t-both">Web + App</span></td><td>Heads the village. Approves certificates and citizen requests, reviews collections and registers, runs Gram Sabhas and resolutions, manages notices and app content.</td></tr>
+    <tr><td><b>Deputy Sarpanch</b><br><span class="mr small">उपसरपंच</span></td><td><span class="tag t-both">Web + App</span></td><td>Same tools as the Sarpanch, limited to the permissions granted.</td></tr>
+    <tr><td><b>Gram Sevak</b><br><span class="mr small">ग्रामसेवक</span></td><td><span class="tag t-both">Web + App</span></td><td>The GP secretary. Keeps the registers, maintains accounts, assesses property tax, issues receipts and certificates, and verifies properties in the field.</td></tr>
+    <tr><td><b>Operator</b><br><span class="mr small">ऑपरेटर</span></td><td><span class="tag t-both">Web + App</span></td><td>Data entry and field work: property verification, receipts, register entries.</td></tr>
+    <tr><td><b>Member</b><br><span class="mr small">सदस्य</span></td><td><span class="tag t-web">Web</span></td><td>Read-only or limited access, as configured. No mobile permissions are granted by default.</td></tr>
+    <tr><td><b>Citizen</b><br><span class="mr small">नागरिक</span></td><td><span class="tag t-app">App</span></td><td>Signs in with a mobile number and OTP. Sees their own properties, dues and receipts; applies for certificates; files and tracks complaints; reads notices.</td></tr>
+    <tr><td><b>Guest</b><br><span class="mr small">अतिथी</span></td><td><span class="tag t-app">App</span></td><td>No sign-in. Picks a village and sees public information: village profile, banners, places to visit, upcoming sabhas, notices.</td></tr>
+  </table>
+  <h3>How permissions work</h3>
+  <ul>
+    <li>Every screen and action belongs to a <b>module</b> (for example "नमुना ८ properties" or "mobile certificates"). For each role, the matrix sets <b>List, View, Create, Edit, Delete and Toggle (activate/deactivate)</b>.</li>
+    <li>The server checks the permission on <b>every request</b>. Hiding a button is only for convenience; security does not depend on it.</li>
+    <li>A GP user can be linked to <b>one or more villages</b> and only ever sees data of the village they are working in.</li>
+    <li>Citizens can only ever see <b>their own</b> properties, applications and complaints.</li>
+  </ul>
+  <div class="note"><b>Separate logins:</b> the Super Admin panel and the Gram Panchayat panel have separate login pages and separate sessions, even in the same browser. A village user cannot open the Super Admin panel.</div>
+</div>
+
+<!-- ============================== 4. SUPER ADMIN ============================== -->
+<div class="section">
+  <h2>4. Web dashboard: Super Admin panel</h2>
+  <p>The Super Admin panel prepares everything the villages need before they start work. It is normally used by the state, district or project team.</p>
+  <div class="grid2">
+    <div class="card"><h4>Dashboard</h4>An overview of villages, users and activity.</div>
+    <div class="card"><h4>User Privileges (roles and permissions)</h4>Create roles and set the List/View/Create/Edit/Delete/Toggle matrix for every module.</div>
+    <div class="card"><h4>Gram Panchayats</h4>Register villages with LGD codes, division, district and taluka (block). New districts and talukas are created automatically when needed.</div>
+    <div class="card"><h4>Gram Panchayat users</h4>Create staff accounts, assign a role and link them to one or more villages. Bulk import from CSV is supported.</div>
+  </div>
+  <h3>Dependency masters (<span class="mr">अवलंबित्व मास्टर्स</span>)</h3>
+  <p>These statewide reference values feed the property tax formula and the accounts in every village:</p>
+  <table>
+    <tr><th>Master</th><th>Used for</th></tr>
+    <tr><td>Property types (<span class="mr">मिळकत प्रकार</span>) with minimum/maximum rate and construction rate</td><td>Building and open-plot tax; the allowed tax-rate range per type</td></tr>
+    <tr><td>Construction rates (<span class="mr">बांधकाम दर</span>) and depreciation (<span class="mr">घसारा दर</span>)</td><td>Building value by construction type and age</td></tr>
+    <tr><td>Property use weightage (<span class="mr">वापर</span>), exemptions (<span class="mr">करातून सुट</span>)</td><td>Residential, commercial and other weightage; tax exemptions</td></tr>
+    <tr><td>Light and health tax ranges, ready-reckoner part types</td><td>Light/health tax ranges; land value rules</td></tr>
+    <tr><td>Funds and account heads (<span class="mr">फंड, मुख्य / उप लेखाशीर्ष</span>)</td><td>Classification of every receipt and expense in the village accounts</td></tr>
+    <tr><td>Financial years</td><td>The current year that drives demands, receipts and reports</td></tr>
+  </table>
+  <div class="note">Each village can set its own rates within the limits set here (for example a tax rate between the state minimum and maximum). Where a village has not set a rate, the statewide value is used and the form shows a warning.</div>
+</div>
+
+<!-- ============================== 5. GP PANEL ============================== -->
+<div class="section">
+  <h2>5. Web dashboard: Gram Panchayat panel</h2>
+  <p>The Gram Panchayat panel is the village office. After signing in, the user works in their village; a user linked to several villages can switch between them. The left menu is grouped as follows:</p>
+  <table>
+    <tr><th style="width:30%">Menu section</th><th>What it contains</th></tr>
+    <tr><td><b>Village dashboard</b> (<span class="mr">डॅशबोर्ड</span>)</td><td>Collection, demand and arrears for the current year, register status and recent activity.</td></tr>
+    <tr><td><b>Annual masters</b> (<span class="mr">वार्षिक मास्टर्स</span>)</td><td>The village's own setup: assessment periods, wards, roads, persons (owners and occupants), tax rates, ready-reckoner rates, water tax, light/health tax, banks, cheque books, receipt books, collection accounts, opening balances, items, suppliers.</td></tr>
+    <tr><td><b>Namuna registers 1–33</b></td><td>All statutory registers: budget, cash book, receipts, property assessment (<span class="mr">नमुना ८</span>), tax demand (९), tax receipts (१०), vouchers (१२), staff, stamps, stock, deposits and loans, works, salaries, assets, roads, lands, investments, audit, travel allowance, trees and more. Full list in Appendix A.</td></tr>
+    <tr><td><b>Monthly progress reports</b> (<span class="mr">मासिक प्रगती अहवाल</span>)</td><td>Monthly receipts and expenditure statements, the backward-class 15% expenditure statement and similar returns.</td></tr>
+    <tr><td><b>Other work</b> (<span class="mr">इतर कामकाज</span>)</td><td>Supporting tasks and utilities.</td></tr>
+    <tr><td><b>Citizen services (mobile app)</b> (<span class="mr">नागरिक सेवा (मोबाईल ॲप)</span>)</td><td>Work that comes in from the app: <b>certificate applications</b> (approve or reject, print), <b>complaints</b> (resolve with remarks and photos) and <b>app banners and places to visit</b> (manage the content citizens see on their home screen).</td></tr>
+    <tr><td><b>Work management</b> (<span class="mr">कामाचे व्यवस्थापन</span>)</td><td>Tracking of development works and related records.</td></tr>
+  </table>
+  <h3>Common features on every register page</h3>
+  <ul>
+    <li><b>List</b> with search, filters (financial year, ward, status and so on), sorting, adjustable rows per page and column selection.</li>
+    <li><b>Add / Edit</b> forms with validation in Marathi; required fields are marked and errors appear under each field.</li>
+    <li><b>View, Deactivate and Delete</b>, according to the user's permissions.</li>
+    <li><b>Export to Excel</b> and printable reports where the register needs them.</li>
+    <li>All data is shown by default, with <b>no pre-applied filters</b>.</li>
+  </ul>
+</div>
+
+<!-- ============================== 6. APP START ============================== -->
+<div class="section">
+  <h2>6. Android app: getting started and sign-in</h2>
+  <p>The app opens with the <span class="mr">आपले सरकार ई-ग्राम</span> splash screen and then follows a guided three-step setup. The language can be changed at any time: <span class="mr">मराठी</span> / English / <span class="mr">हिंदी</span>.</p>
+  <ol class="steps">
+    <li><b>Get Started.</b> A welcome screen ("Simple Services. Better Living.") showing the three main services: Certificates, Property and Grievances. Buttons: <i>Get Started</i> and <i>Register as Citizen</i>.</li>
+    <li><b>Step 1: Choose your location.</b> Select <b>District → Taluka (Block) → Gram Panchayat</b> from searchable lists. A progress card shows Step 1 / 2 / 3 and a green tick for each completed choice.</li>
+    <li><b>Step 2: Login as.</b> The selected location is shown for confirmation. Choose a profile: <b>Citizen</b>, a staff role (Gram Sevak, Operator, Sarpanch, Deputy Sarpanch, Member) or <b>Guest</b>.</li>
+    <li><b>Step 3: Sign in.</b> Enter the 10-digit mobile number and tap <b>Get OTP</b>. Staff can also switch to <b>username and password</b>.</li>
+    <li><b>Verify OTP.</b> Enter the 4-digit code (it can be pasted). A resend timer is shown. On success the app opens the correct home screen for the role.</li>
+  </ol>
+  <div class="diagram">
+    <svg viewBox="0 0 760 120" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="12">
+      <defs><marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4F46E5"/></marker></defs>
+      <g>
+        <rect x="5" y="30" width="110" height="56" rx="10" fill="#EEF2FF" stroke="#4F46E5"/><text x="60" y="55" text-anchor="middle" font-weight="700">Splash</text><text x="60" y="73" text-anchor="middle" fill="#475569" font-size="11">2 seconds</text>
+        <rect x="135" y="30" width="110" height="56" rx="10" fill="#EEF2FF" stroke="#4F46E5"/><text x="190" y="55" text-anchor="middle" font-weight="700">Get Started</text><text x="190" y="73" text-anchor="middle" fill="#475569" font-size="11">language</text>
+        <rect x="265" y="30" width="110" height="56" rx="10" fill="#EEF2FF" stroke="#4F46E5"/><text x="320" y="55" text-anchor="middle" font-weight="700">1 Location</text><text x="320" y="73" text-anchor="middle" fill="#475569" font-size="11">district › GP</text>
+        <rect x="395" y="30" width="110" height="56" rx="10" fill="#F0FDF4" stroke="#16A34A"/><text x="450" y="55" text-anchor="middle" font-weight="700">2 Login As</text><text x="450" y="73" text-anchor="middle" fill="#475569" font-size="11">role</text>
+        <rect x="525" y="30" width="110" height="56" rx="10" fill="#F0FDF4" stroke="#16A34A"/><text x="580" y="55" text-anchor="middle" font-weight="700">3 Sign In</text><text x="580" y="73" text-anchor="middle" fill="#475569" font-size="11">mobile + OTP</text>
+        <rect x="655" y="30" width="100" height="56" rx="10" fill="#2563EB"/><text x="705" y="55" text-anchor="middle" font-weight="700" fill="#fff">Home</text><text x="705" y="73" text-anchor="middle" fill="#DBEAFE" font-size="11">by role</text>
+        <line x1="115" y1="58" x2="133" y2="58" stroke="#4F46E5" marker-end="url(#a2)"/>
+        <line x1="245" y1="58" x2="263" y2="58" stroke="#4F46E5" marker-end="url(#a2)"/>
+        <line x1="375" y1="58" x2="393" y2="58" stroke="#4F46E5" marker-end="url(#a2)"/>
+        <line x1="505" y1="58" x2="523" y2="58" stroke="#4F46E5" marker-end="url(#a2)"/>
+        <line x1="635" y1="58" x2="653" y2="58" stroke="#4F46E5" marker-end="url(#a2)"/>
+      </g>
+    </svg>
+    <div class="caption">Figure 2. Sign-in flow. Guests skip Step 3 and go straight to the village information screen.</div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h4>First-time citizens</h4>No separate registration form is needed. The first successful OTP sign-in creates the citizen's account in the selected village. Afterwards the citizen can add their name, email and address in Profile.</div>
+    <div class="card"><h4>Staying signed in</h4>The session is stored securely on the phone (Android keystore) and renewed automatically, so users do not need to sign in every day. <i>Logout</i> in Profile ends it.</div>
+  </div>
+  <h3>Design of the app</h3>
+  <p>The app follows the approved e-Gram design: a light grey background, white cards with thin borders, blue highlights, coloured status badges (pending in amber, approved in green, rejected in red), a bottom tab bar with a green active indicator, search boxes, filter chips, bottom-sheet pickers and loading placeholders. It also vibrates lightly on taps and works with pull-to-refresh.</p>
+</div>
+
+<!-- ============================== 7. STAFF ============================== -->
+<div class="section">
+  <h2>7. Android app: staff features</h2>
+  <p>Staff see a bottom tab bar with <b>Home, Verification, Registers, Complaints and Sabha</b>, plus further screens reached from the home page.</p>
+  <h3>7.1 Home dashboard</h3>
+  <ul>
+    <li>Header with the date, a language switch (EN / <span class="mr">म</span>), a greeting with the officer's name and a profile button.</li>
+    <li>Village card (name, taluka, district) and a <b>finance banner</b>: collection this year, total demand (and number of properties), total collected, arrears, and today's tax collection with its receipt count.</li>
+    <li><b>Quick overview</b>: today's collection, unverified properties, pending complaints, pending certificate applications, upcoming sabha.</li>
+    <li><b>Services &amp; works</b>: Namuna registers (1–33), property register, create receipt, receipts list, certificates, complaints, notices, GP information.</li>
+  </ul>
+  <div class="note">The amounts on the home screen are live. <b>Total demand</b> is the sum of this year's <span class="mr">नमुना ९</span> demands. <b>Collected</b> is the <span class="mr">नमुना १०</span> receipts paid against them, excluding cancelled receipts. <b>Arrears</b> = demand − collected. <b>Today</b> counts receipts dated today.</div>
+
+  <h3>7.2 Property verification (<span class="mr">पडताळणी</span>)</h3>
+  <ol class="steps">
+    <li>Open <i>Verification</i>: search the property list or <b>scan the property QR code</b>. Cards show pending (amber) or verified (green).</li>
+    <li>Review the owner, property, boundary and floor details, and any earlier verification.</li>
+    <li>Capture the <b>GPS location</b> (shown on a map preview) and take at least 2 photos (up to 4), from the camera or the gallery.</li>
+    <li>Record the building condition, construction, yes/no checks (such as toilet and water connection) and remarks, then submit. The property is marked <b>verified</b> and the dashboard updates.</li>
+  </ol>
+
+  <h3>7.3 Property register and tax (<span class="mr">नमुना ८ / ९ / १०</span>)</h3>
+  <ul>
+    <li><b>Property list</b> as cards or as the 10-column register table (No., property no., ward, owner, occupier, floors, area, total tax, status, action), with a list/table switch.</li>
+    <li>Filters: verification status, tax paid/due, financial year, ward, road, property type, use, toilet. Search by owner or property number.</li>
+    <li><b>Property details</b>: owner card, area and quick stats, location, floors, boundaries, valuation, year-wise demand, receipts, map and verification photos.</li>
+    <li><b>Create receipt (<span class="mr">पावती तयार करा</span>)</b>: choose the receipt book (the next number is filled in automatically), see arrears and current tax per head, choose cash, cheque or NEFT and save. The receipt appears in the receipts list and on the dashboard at once.</li>
+  </ul>
+
+  <h3>7.4 Certificates, complaints, sabha and notices</h3>
+  <div class="grid2">
+    <div class="card"><h4>Certificates (<span class="mr">दाखले</span>)</h4>List with status filters; open a citizen's application and <b>approve</b> (with an optional remark; an outward number is generated) or <b>reject</b> (with a reason). Staff can also create and issue a certificate directly.</div>
+    <div class="card"><h4>Complaints (<span class="mr">तक्रारी</span>)</h4>All / pending / resolved tabs. Details show the description, location and the citizen's photos. Resolve with a remark, photos and the current GPS location; the citizen sees the result.</div>
+    <div class="card"><h4>Gram Sabha (<span class="mr">ग्रामसभा</span>)</h4>Create a sabha (date, time, venue, agenda), record attendance, add resolutions with proposer, seconder and votes, approve or reject them, and close the sabha with minutes.</div>
+    <div class="card"><h4>Registers and notices</h4>Birth, death and marriage register entries with photos, then verify and lock; issue certificates from the register. Publish notices that citizens see in the app.</div>
+  </div>
+
+  <h3>7.5 All 33 namuna registers in the app</h3>
+  <p><b>Namuna registers (1 to 33)</b> lists every register the user is permitted to open. Each register offers:</p>
+  <ul>
+    <li><b>List</b> with search, filters (financial year, status, dates and so on) and record cards; <b>detail view</b>; <b>add new entry</b> with the same fields and validation as the website.</li>
+    <li><b>Smart helpers</b>: if a required list is empty (for example no receipt book yet), a button such as "+ <span class="mr">पावती बुक जोडा</span>" opens that form and returns with it selected. Amounts such as previous dues, basic pay and the next voucher number fill in automatically. Cheque books are filtered by bank and only unused cheque numbers are offered. Attendance is marked on a calendar grid.</li>
+    <li>Statement-type namunas (3, 4, 5, 6, 26, 28 and the report pages) are shown as read-only reports.</li>
+  </ul>
+  <div class="note warn">Editing, deleting, approving and printing register entries are done on the web dashboard; the app is for viewing and adding.</div>
+
+  <h3>7.6 Profile</h3>
+  <p>Profile card, contact and jurisdiction details, <b>Edit profile</b> (name in Marathi and English, email, address, PIN code, photo), language setting, help and logout.</p>
+</div>
+
+<!-- ============================== 8. CITIZEN ============================== -->
+<div class="section">
+  <h2>8. Android app: citizen and guest features</h2>
+  <p>Citizens see a bottom tab bar with <b>Home, Certificates, Property, Complaints and Profile</b>.</p>
+  <h3>8.1 Home</h3>
+  <ul>
+    <li>Greeting header with the date and the language switch.</li>
+    <li><b>Banner slider</b> (changes every 4 seconds) with the village's announcements, managed by the GP on the website.</li>
+    <li><b>Village card</b> with population, households and area.</li>
+    <li><b>Latest update</b> card with a live indicator: the next or current Gram Sabha and the latest notice.</li>
+    <li>Two summary cards: <b>total properties</b> linked to the citizen and <b>arrears due</b>.</li>
+    <li><b>Places to visit</b> slider (temples, schools and other landmarks with photos), also managed on the website.</li>
+    <li><b>Upcoming sabhas</b> with date, time, venue and agenda.</li>
+    <li><b>Services &amp; works</b>: my properties, certificates, complaints, notices and GP information.</li>
+  </ul>
+  <h3>8.2 Services</h3>
+  <table>
+    <tr><th style="width:24%">Service</th><th>What the citizen can do</th></tr>
+    <tr><td><b>Certificates</b></td><td>Choose a certificate type (birth, death, marriage and others), fill in the form and submit. Track status (pending, approved, rejected); on approval the outward number is shown and the details can be shared. Rejections show the reason.</td></tr>
+    <tr><td><b>Property</b></td><td>See every property linked to the citizen's mobile number: tax summary, year-wise demand, balance due, annual tax and receipt history. Payment is made at the GP office or to the field staff, and the receipt appears in the app.</td></tr>
+    <tr><td><b>Complaints</b></td><td>Choose a category, describe the problem, attach up to 4 photos and capture the location. Track it until it is resolved and see the resolution remark and photos.</td></tr>
+    <tr><td><b>Village information</b></td><td>GP profile, population, facilities, contacts, notices and sabhas.</td></tr>
+    <tr><td><b>Profile</b></td><td>Edit name, email and address; change language; help; logout.</td></tr>
+  </table>
+  <h3>8.3 Guest mode</h3>
+  <p>A guest picks a village and sees its public information (profile, banners, places to visit, upcoming sabhas and notices) without signing in. A sign-in button leads to the login steps.</p>
+</div>
+
+<!-- ============================== 9. TOGETHER ============================== -->
+<div class="section">
+  <h2>9. How the app and the dashboard work together</h2>
+  <p>Both front ends read and write the <b>same records</b> through the same server, so there is no export, import or nightly sync. The table shows where each kind of information starts and where it appears.</p>
+  <table>
+    <tr><th style="width:28%">Information</th><th style="width:24%">Entered in</th><th>Visible in</th></tr>
+    <tr><td>Villages, users, roles, statewide rates</td><td><span class="tag t-web">Super Admin</span></td><td>All village panels and the app (login lists, permissions, tax formula)</td></tr>
+    <tr><td>Village masters (wards, roads, rates, books, banks)</td><td><span class="tag t-web">GP panel</span> (also from app forms)</td><td>Forms and dropdowns in both</td></tr>
+    <tr><td>Property and tax assessment (<span class="mr">नमुना ८</span>)</td><td><span class="tag t-web">GP panel</span></td><td>Staff app property list and details; citizen's "My property"</td></tr>
+    <tr><td>Tax demand (<span class="mr">नमुना ९</span>)</td><td><span class="tag t-web">GP panel</span> (generated for all properties)</td><td>Dashboards (web and app), citizen dues</td></tr>
+    <tr><td>Tax receipts (<span class="mr">नमुना १०</span>)</td><td><span class="tag t-both">Web or App</span></td><td>Both dashboards straight away; citizen's receipt history</td></tr>
+    <tr><td>Property verification (photos, GPS)</td><td><span class="tag t-app">Staff app</span></td><td>Property details on web and app; verified/pending filters</td></tr>
+    <tr><td>Certificate applications</td><td><span class="tag t-app">Citizen app</span> (or staff)</td><td>Web "Certificate applications" and staff app; the decision returns to the citizen</td></tr>
+    <tr><td>Complaints</td><td><span class="tag t-app">Citizen app</span></td><td>Web "Complaints" and staff app; the resolution returns to the citizen</td></tr>
+    <tr><td>Gram Sabha, resolutions, notices</td><td><span class="tag t-both">Web or App</span></td><td>Staff app, citizen home ("Latest update", upcoming sabhas)</td></tr>
+    <tr><td>Banners and places to visit</td><td><span class="tag t-web">GP panel</span></td><td>Citizen and guest home screens</td></tr>
+    <tr><td>Namuna 1–33 register entries</td><td><span class="tag t-both">Web or App</span> (app: add)</td><td>Both; reports and statements are calculated from them</td></tr>
+  </table>
+  <div class="diagram">
+    <svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="12">
+      <defs><marker id="a3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#475569"/></marker></defs>
+      <rect x="10" y="50" width="160" height="70" rx="10" fill="#F0FDF4" stroke="#16A34A"/><text x="90" y="80" text-anchor="middle" font-weight="700">Citizen app</text><text x="90" y="100" text-anchor="middle" fill="#475569" font-size="11">applies / complains</text>
+      <rect x="300" y="20" width="160" height="130" rx="12" fill="#F5F3FF" stroke="#7C3AED" stroke-width="2"/><text x="380" y="60" text-anchor="middle" font-weight="800" fill="#4C1D95">Server + DB</text><text x="380" y="82" text-anchor="middle" fill="#475569" font-size="11">status: pending</text><text x="380" y="100" text-anchor="middle" fill="#475569" font-size="11">→ approved / rejected</text><text x="380" y="118" text-anchor="middle" fill="#475569" font-size="11">→ resolved</text>
+      <rect x="590" y="10" width="160" height="60" rx="10" fill="#EFF6FF" stroke="#2563EB"/><text x="670" y="36" text-anchor="middle" font-weight="700">GP web panel</text><text x="670" y="55" text-anchor="middle" fill="#475569" font-size="11">review &amp; decide</text>
+      <rect x="590" y="100" width="160" height="60" rx="10" fill="#F0FDF4" stroke="#16A34A"/><text x="670" y="126" text-anchor="middle" font-weight="700">Staff app</text><text x="670" y="145" text-anchor="middle" fill="#475569" font-size="11">review &amp; decide</text>
+      <line x1="170" y1="75" x2="298" y2="75" stroke="#475569" marker-end="url(#a3)"/><text x="232" y="68" text-anchor="middle" fill="#475569" font-size="11">submit</text>
+      <line x1="298" y1="100" x2="172" y2="100" stroke="#475569" marker-end="url(#a3)"/><text x="232" y="116" text-anchor="middle" fill="#475569" font-size="11">see decision</text>
+      <line x1="460" y1="55" x2="588" y2="40" stroke="#475569" marker-end="url(#a3)"/>
+      <line x1="588" y1="50" x2="460" y2="68" stroke="#475569" marker-end="url(#a3)"/>
+      <line x1="460" y1="110" x2="588" y2="125" stroke="#475569" marker-end="url(#a3)"/>
+      <line x1="588" y1="138" x2="460" y2="124" stroke="#475569" marker-end="url(#a3)"/>
+    </svg>
+    <div class="caption">Figure 3. A request made in the citizen app is decided by the GP (web or staff app), and the decision flows back to the citizen.</div>
+  </div>
+</div>
+
+<!-- ============================== 10. WORKFLOWS ============================== -->
+<div class="section">
+  <h2>10. Key workflows, step by step</h2>
+
+  <h3>10.1 Property tax: from assessment to collection</h3>
+  <div class="diagram">
+    <svg viewBox="0 0 760 100" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="12">
+      <defs><marker id="a4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#2563EB"/></marker></defs>
+      <rect x="5" y="20" width="135" height="60" rx="10" fill="#EFF6FF" stroke="#2563EB"/><text x="72" y="46" text-anchor="middle" font-weight="700">Masters &amp; rates</text><text x="72" y="64" text-anchor="middle" fill="#475569" font-size="11">period, wards, rates</text>
+      <rect x="160" y="20" width="135" height="60" rx="10" fill="#EFF6FF" stroke="#2563EB"/><text x="227" y="46" text-anchor="middle" font-weight="700">नमुना ८</text><text x="227" y="64" text-anchor="middle" fill="#475569" font-size="11">property + tax</text>
+      <rect x="315" y="20" width="135" height="60" rx="10" fill="#F0FDF4" stroke="#16A34A"/><text x="382" y="46" text-anchor="middle" font-weight="700">Verification</text><text x="382" y="64" text-anchor="middle" fill="#475569" font-size="11">app: photos, GPS</text>
+      <rect x="470" y="20" width="135" height="60" rx="10" fill="#EFF6FF" stroke="#2563EB"/><text x="537" y="46" text-anchor="middle" font-weight="700">नमुना ९</text><text x="537" y="64" text-anchor="middle" fill="#475569" font-size="11">yearly demand</text>
+      <rect x="625" y="20" width="130" height="60" rx="10" fill="#2563EB"/><text x="690" y="46" text-anchor="middle" font-weight="700" fill="#fff">नमुना १०</text><text x="690" y="64" text-anchor="middle" fill="#DBEAFE" font-size="11">receipt (web/app)</text>
+      <line x1="140" y1="50" x2="158" y2="50" stroke="#2563EB" marker-end="url(#a4)"/><line x1="295" y1="50" x2="313" y2="50" stroke="#2563EB" marker-end="url(#a4)"/><line x1="450" y1="50" x2="468" y2="50" stroke="#2563EB" marker-end="url(#a4)"/><line x1="605" y1="50" x2="623" y2="50" stroke="#2563EB" marker-end="url(#a4)"/>
+    </svg>
+  </div>
+  <ol class="steps">
+    <li><b>Set up the village masters</b> (web): assessment period, wards, roads, owner and occupant names, tax rates per property type, ready-reckoner rates, light/health and water tax.</li>
+    <li><b>Register each property</b> in <span class="mr">नमुना ८</span> (web): location, numbers, owner, spouse/heir, occupant, boundaries, toilet, water connection, and one row per floor or open space (length × width, construction type, year, use).</li>
+    <li><b>The tax is calculated automatically</b> as the form is filled in:
+      <div class="box" style="margin-top:2mm"><b>Area</b> = length × width (metres converted to feet) · <b>Land value</b> = sq.m × ready-reckoner rate · <b>Building value</b> = sq.m × construction rate × depreciation % × use weightage · <b>Capital value</b> = land + building (formula 1), building only (formula 2) or land only (open plot) · <b>Floor tax</b> = capital value × tax rate ÷ 1000 · <b>Total</b> = building tax + open-plot tax + light + health + water − exemption.</div></li>
+    <li><b>Verify in the field</b> (app): staff visit or scan the QR code, take photos and GPS, and mark the property verified.</li>
+    <li><b>Generate the year's demand</b> in <span class="mr">नमुना ९</span> (web), including arrears from earlier years and any notice fee.</li>
+    <li><b>Collect the tax</b> in <span class="mr">नमुना १०</span>, at the office (web) or on the spot (app): choose the receipt book, mode (cash, cheque or NEFT) and amounts. Arrears and the dashboards update at once, and the citizen sees the receipt.</li>
+  </ol>
+
+  <h3>10.2 Certificate application</h3>
+  <ol class="steps">
+    <li>The citizen opens <i>Certificates</i>, picks the type, fills in the form and submits. Status: <span class="tag t-soon">Pending</span>.</li>
+    <li>The GP reviews it on the web (<i>Citizen services › Certificate applications</i>) or in the staff app.</li>
+    <li><b>Approve</b>: an outward (<span class="mr">जावक</span>) number is generated and the certificate can be printed. <b>Reject</b>: a reason is recorded.</li>
+    <li>The citizen sees the decision in the app (outward number or rejection reason).</li>
+  </ol>
+
+  <h3>10.3 Complaint (grievance)</h3>
+  <ol class="steps">
+    <li>The citizen chooses a category, describes the issue, adds photos and location, and submits.</li>
+    <li>The complaint appears as pending on the web panel and in the staff app.</li>
+    <li>An officer resolves it with a remark, photos of the work done and the location.</li>
+    <li>The citizen sees the status "Resolved" with the remark and photos.</li>
+  </ol>
+
+  <h3>10.4 Gram Sabha</h3>
+  <ol class="steps">
+    <li>Staff create the sabha (type, date, time, venue, agenda). Citizens see it on their home screen and in the "Latest update" card.</li>
+    <li>On the day: record attendance, add resolutions (subject, proposer, seconder, votes) and approve or reject each one.</li>
+    <li>Close the sabha with the minutes. The record stays available on web and app.</li>
+  </ol>
+
+  <h3>10.5 App content: banners and places to visit</h3>
+  <ol class="steps">
+    <li>On the web, open <i>Citizen services › App banners and places to visit</i>.</li>
+    <li>Add a banner (title, description, image, order) or a place (name, category, description, image). Use the switch to show or hide it.</li>
+    <li>Citizens and guests see it on the app's home screen on their next refresh.</li>
+  </ol>
+
+  <h3>10.6 Register entry from the field</h3>
+  <ol class="steps">
+    <li>In the staff app open <i>Namuna registers (1 to 33)</i>, pick a namuna and a sub-register.</li>
+    <li>Tap <i>New entry</i>. Dropdowns are filled from the village masters; missing masters can be added on the spot.</li>
+    <li>Save. The server applies the same validation as the website, and the entry appears at once in the web register and its reports.</li>
+  </ol>
+</div>
+
+<!-- ============================== 11. ARCHITECTURE ============================== -->
+<div class="section">
+  <h2>11. Data flow and architecture</h2>
+  <h3>11.1 Layers</h3>
+  <table class="kv">
+    <tr><td>Presentation</td><td><b>Web dashboard</b>: React single-page application, served over HTTPS. <b>Android app</b>: React Native (Expo) application, installed from an APK or the Play Store.</td></tr>
+    <tr><td>Application (API)</td><td>Node.js / Express server exposing a REST API under <code>/api/v1</code>. Holds every business rule: permissions, validation (with Marathi messages), the tax formula, demand generation, receipt numbering and report calculation.</td></tr>
+    <tr><td>Data</td><td>MySQL database with one schema shared by all villages. Every village-level row carries its Gram Panchayat ID, so villages stay separate. Uploaded photos are stored on the server and served through the API.</td></tr>
+  </table>
+  <h3>11.2 What happens when a user saves something</h3>
+  <ol class="steps">
+    <li>The app or the website sends the form data to the server over HTTPS with the user's access token.</li>
+    <li>The server identifies the user, checks the village and the permission (for example "may create receipts in village X").</li>
+    <li>The data is validated. If anything is wrong, a field-wise error in Marathi is returned and shown under the field.</li>
+    <li>The record is saved, together with dependent calculations (tax totals, balances, next numbers), in one database transaction.</li>
+    <li>The server replies with the saved record. Every other screen that lists this data shows it the next time it loads or is refreshed.</li>
+  </ol>
+  <h3>11.3 Main data groups</h3>
+  <div class="grid2">
+    <div class="card"><h4>Administration</h4>Villages (with division, district, taluka), users, roles, permissions, financial years, statewide masters.</div>
+    <div class="card"><h4>Property and tax</h4>Properties and floors (<span class="mr">नमुना ८</span>), demands (९), receipts (१०), verifications with photos and GPS.</div>
+    <div class="card"><h4>Accounts and registers</h4>Budget, cash book, general receipts, vouchers, cheques, banks, stock, deposits and loans, works, salaries, assets, audit, trees and more (<span class="mr">नमुना १–३३</span>).</div>
+    <div class="card"><h4>Citizen services</h4>Citizens and their sessions, certificate requests, complaints with photos, sabhas, attendance, resolutions, notices, banners, places.</div>
+  </div>
+</div>
+
+<!-- ============================== 12. API ============================== -->
+<div class="section">
+  <h2>12. API integration</h2>
+  <p>All communication uses a <b>JSON REST API</b> over HTTPS. Base path: <code>https://&lt;server&gt;/api/v1</code>. Both the web dashboard and the Android app use the same endpoints.</p>
+  <h3>12.1 Authentication</h3>
+  <table>
+    <tr><th style="width:22%">User</th><th>How they sign in</th><th style="width:32%">Token</th></tr>
+    <tr><td>Super Admin, GP staff (web)</td><td>Email or username + password (<code>POST /auth/login</code>), separately for the admin portal and the GP portal</td><td>Short-lived access token (15 minutes, JWT) + refresh token (30 days), renewed automatically</td></tr>
+    <tr><td>GP staff (app)</td><td>Mobile number + OTP, or username + password</td><td>Same as above, stored in the phone's secure keystore</td></tr>
+    <tr><td>Citizen (app)</td><td><code>POST /mobile/otp/request</code> then <code>POST /mobile/otp/verify</code></td><td>Citizen session token (secure storage)</td></tr>
+    <tr><td>Guest (app)</td><td>No sign-in</td><td>Public endpoints only</td></tr>
+  </table>
+  <p>Every protected request sends <code>Authorization: Bearer &lt;token&gt;</code>. Expired tokens are refreshed automatically; if refreshing fails, the user is asked to sign in again.</p>
+  <h3>12.2 Endpoint groups</h3>
+  <table>
+    <tr><th style="width:36%">Path</th><th>Purpose</th></tr>
+    <tr><td><code>/auth/*</code></td><td>Login, current user and permissions (<code>/auth/me</code>), token refresh, logout</td></tr>
+    <tr><td><code>/roles</code>, <code>/users</code>, <code>/grampanchayats</code>, <code>/masters/*</code></td><td>Super Admin: roles and permission matrix, users (incl. CSV import), villages, statewide masters and rates</td></tr>
+    <tr><td><code>/egram/:gpId/n1</code> … <code>/n29</code>, <code>/egram/:gpId/n8/&lt;master&gt;</code></td><td>Village registers <span class="mr">नमुना १–३३</span> and village masters: list, view, create, edit, delete, reports</td></tr>
+    <tr><td><code>/egram/:gpId/n8/properties</code> (+ <code>/calc</code>)</td><td>Property register and live tax calculation</td></tr>
+    <tr><td><code>/egram/:gpId/n9</code>, <code>/n10</code></td><td>Tax demands; tax receipts, receipt books, amounts payable</td></tr>
+    <tr><td><code>/egram/:gpId/mobile/*</code></td><td>Staff app: dashboard, verification, certificates, complaints, sabhas, registers, notices, GP profile, own profile, property filters</td></tr>
+    <tr><td><code>/egram/:gpId/mobile/content</code></td><td>Banners and places to visit (managed on the web)</td></tr>
+    <tr><td><code>/mobile/geo/*</code>, <code>/mobile/village/:gpId</code>, <code>/mobile/otp/*</code></td><td>Public: district/taluka/village lists, public village information, OTP sign-in</td></tr>
+    <tr><td><code>/mobile/citizen/*</code></td><td>Citizen: dashboard, profile, properties, certificates, complaints, village</td></tr>
+  </table>
+  <h3>12.3 Request and response format</h3>
+  <div class="grid2">
+    <div class="box"><b>Success</b><br><code>{ "success": true, "data": { … }, "meta": { "total", "filtered", "page" } }</code><br><span class="small muted">Lists support <code>page</code>, <code>limit</code>, <code>search</code>, <code>sort</code>, <code>order</code> and register-specific filters.</span></div>
+    <div class="box"><b>Error</b><br><code>{ "success": false, "message": "…", "errors": [ { "field": "rate", "message": "…" } ] }</code><br><span class="small muted">422 = validation (field-wise, Marathi), 401 = not signed in, 403 = no permission, 404 = not found, 409 = duplicate.</span></div>
+  </div>
+  <p class="small muted">Files (photos and images) are uploaded as <code>multipart/form-data</code> and returned as URLs.</p>
+</div>
+
+<!-- ============================== 13-15 ============================== -->
+<div style="margin-top:9mm">
+  <h2>13. Security and privacy</h2>
+  <ul>
+    <li><b>Encrypted transport</b>: all traffic uses HTTPS in production.</li>
+    <li><b>Token-based sessions</b>: short-lived access tokens with refresh tokens. In the app, tokens are kept in the Android secure keystore.</li>
+    <li><b>Server-side permissions</b> on every request, by role, module and action, and by village.</li>
+    <li><b>Data isolation</b>: users see only their village(s); citizens see only their own records.</li>
+    <li><b>Validation</b> of every input on the server (length, format, ranges, duplicates, government rate limits).</li>
+    <li><b>Hardened server</b>: security headers, rate limits on OTP requests, and soft-delete of master records so history is preserved.</li>
+    <li><b>Personal data</b> such as Aadhaar numbers is masked in lists and shown in full only on edit forms to authorised users.</li>
+  </ul>
+
+  <h2 style="margin-top:8mm">14. Languages</h2>
+  <p>The Android app is fully available in <b><span class="mr">मराठी</span></b> (default), <b>English</b> and <b><span class="mr">हिंदी</span></b>. The language can be changed on the welcome screen, during sign-in, from the EN/<span class="mr">म</span> switch on the home header, or in Profile; the choice is remembered. Data typed by users (names, notices, sabha titles) is shown as entered. The web dashboard works in Marathi, with English labels where helpful.</p>
+
+  <h2 style="page-break-before:always">15. Deployment requirements</h2>
+  <table class="kv">
+    <tr><td>Server</td><td>Linux or Windows server (or cloud VM) running Node.js 22 LTS; reverse proxy with an SSL certificate (HTTPS) and a domain name.</td></tr>
+    <tr><td>Database</td><td>MySQL 8 with daily backups; storage for uploaded photos.</td></tr>
+    <tr><td>Web dashboard</td><td>Static build served by the same web server.</td></tr>
+    <tr><td>Android app</td><td>Built as an APK/AAB with the production API address; distributed through the Play Store or directly. Android 8 or later recommended.</td></tr>
+    <tr><td>SMS gateway</td><td><b>Required for production OTP.</b> A DLT-registered SMS provider must be connected; in the test environment the OTP is shown on screen.</td></tr>
+    <tr><td>Initial setup</td><td>Super Admin creates villages and users and checks statewide rates; each village enters its annual masters before registering properties.</td></tr>
+  </table>
+</div>
+
+<!-- ============================== 16 ROADMAP ============================== -->
+<div style="margin-top:9mm">
+  <h2>16. Current scope and roadmap</h2>
+  <h3>Delivered</h3>
+  <ul>
+    <li>Super Admin panel: villages, users, roles and permissions, statewide masters and rates.</li>
+    <li>Gram Panchayat panel: all registers <span class="mr">नमुना १–३३</span> with reports, property tax assessment with automatic calculation, demand generation and receipts, citizen-service desks, app content.</li>
+    <li>Android app: guided sign-in (OTP or password), staff dashboard, field verification with photos, GPS and map, property register, on-the-spot receipts, certificates, complaints, Gram Sabha, notices, all 33 registers (view and add), profile editing; citizen home, certificates, property dues, complaints, village information; guest mode; three languages.</li>
+  </ul>
+  <h3>Planned / not yet active</h3>
+  <table>
+    <tr><th style="width:40%">Item</th><th>Status / note</th></tr>
+    <tr><td><span class="mr">नमुना ८</span> extra reports and mutation work (<span class="mr">फेरफार</span>, <span class="mr">बोजा नोंद</span>, serial-number change, 8–9 difference check, auto-generation, verification)</td><td><span class="tag t-soon">Planned</span> Listed in the menu as "<span class="mr">लवकरच</span>"</td></tr>
+    <tr><td><span class="mr">नमुना २९</span> – loan-raising instruments</td><td><span class="tag t-soon">Planned</span></td></tr>
+    <tr><td>Online tax payment (UPI / payment gateway)</td><td><span class="tag t-soon">Planned</span> Today payment is made at the office or to field staff</td></tr>
+    <tr><td>SMS gateway for OTP and notifications</td><td>To be connected for production</td></tr>
+    <tr><td>Downloadable PDF certificates in the citizen app</td><td><span class="tag t-soon">Planned</span> Today the outward number and details are shared</td></tr>
+  </table>
+</div>
+
+<!-- ============================== APPENDIX A ============================== -->
+<div class="section">
+  <h2>Appendix A. The 33 namuna registers</h2>
+  <p class="small muted">Web = full management (add, edit, approve, print). App = view and add entries from the staff app. Report = statement calculated from other registers.</p>
+  <table class="mr">
+    <tr><th style="width:8%">No.</th><th>Register</th><th style="width:30%">Availability</th></tr>
+    <tr><td>१</td><td>अंदाजपत्रक (Budget)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२</td><td>पुनर्विनियोजन व पुरवणी अंदाजपत्रक (Reappropriation and supplementary budget)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>३</td><td>वार्षिक जमा खर्च (Annual receipts and expenditure)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: report</span></td></tr>
+    <tr><td>४</td><td>मत्ता व दायित्वे (Assets and liabilities)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: report</span></td></tr>
+    <tr><td>५</td><td>सामान्य रोकड वही (General cash book)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: reports</span></td></tr>
+    <tr><td>६</td><td>जमा-खर्चाचे वर्गीकरण (Classification of receipts and expenditure)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: report</span></td></tr>
+    <tr><td>७</td><td>सामान्य पावती (General receipts, bank, cheques, books)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>८</td><td>कर आकारणी नोंदवही (Property tax assessment)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view, verify</span></td></tr>
+    <tr><td>९</td><td>कर मागणी नोंदवही (Tax demand)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view</span></td></tr>
+    <tr><td>१०</td><td>कर व फी पावती (Tax and fee receipts)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + collect</span></td></tr>
+    <tr><td>११</td><td>किरकोळ मागणी (Miscellaneous demand)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१२</td><td>आकस्मित खर्चाचे प्रमाणक (Contingent expenditure voucher)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१३</td><td>कर्मचारी वर्गाची सूची व वेतन श्रेणी (Staff and pay scales)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१४</td><td>मुद्रांक हिशोब नोंदवही (Stamp account)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१५</td><td>पावती पुस्तके व साठा नोंदवही (Receipt books and stock)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१६</td><td>जडवस्तू संग्रह व जंगम मालमत्ता (Dead stock and movable property)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१७</td><td>अनामत व कर्ज नोंदवही (Deposits and loans)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१८</td><td>किरकोळ रोकड वही (Petty cash book)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>१९</td><td>रोजंदारी मजूर हजेरी (Daily-wage muster)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२०</td><td>कामांचा अंदाज व देयके (Works: estimates and bills)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२१</td><td>कर्मचारी पगार (Staff salaries)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२२</td><td>स्थावर मालमत्ता नोंदवही (Immovable property)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२३</td><td>रस्ते नोंदवही (Roads)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२४</td><td>जमीन नोंदवही (Land)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२५</td><td>गुंतवणूक नोंदवही (Investments)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२६</td><td>मासिक जमा व खर्च विवरण (Monthly receipts and expenditure statement)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: report</span></td></tr>
+    <tr><td>२७</td><td>लेखापरीक्षण आक्षेप मासिक विवरण (Audit objections, monthly)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>२८</td><td>मागासवर्गीय १५% खर्च विवरण (Backward-class 15% expenditure)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: report</span></td></tr>
+    <tr><td>२९</td><td>कर्ज परतफेड नोंदवही (Loan repayment)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span> <span class="tag t-soon">Part planned</span></td></tr>
+    <tr><td>३०</td><td>लेखापरीक्षण आक्षेप पूर्तता नोंदवही (Audit objection compliance)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>३१</td><td>प्रवास भत्ता देयक (Travel allowance bills)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>३२</td><td>कर्ज रक्कम परतावा (Advance recovery)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+    <tr><td>३३</td><td>वृक्ष नोंदवही (Tree register)</td><td><span class="tag t-web">Web</span><span class="tag t-app">App: view + add</span></td></tr>
+  </table>
+
+  <h2 style="margin-top:6mm">Appendix B. Glossary</h2>
+  <table class="mr">
+    <tr><th style="width:28%">Term</th><th>Meaning</th></tr>
+    <tr><td>ग्रामपंचायत (GP)</td><td>Village local government; each GP's data is kept separately</td></tr>
+    <tr><td>नमुना</td><td>A statutory register format (1–33) prescribed for Gram Panchayat accounts</td></tr>
+    <tr><td>मागणी / वसुली / थकबाकी</td><td>Demand / collection / arrears (amount still due)</td></tr>
+    <tr><td>पावती, पावती बुक</td><td>Receipt; a numbered receipt book from which receipts are issued</td></tr>
+    <tr><td>प्रमाणक</td><td>Payment voucher</td></tr>
+    <tr><td>रेडिरेकनर दर</td><td>Government ready-reckoner land rate used for land value</td></tr>
+    <tr><td>घसारा</td><td>Depreciation of a building by its age</td></tr>
+    <tr><td>भोगवटादार</td><td>Occupier of a property</td></tr>
+    <tr><td>जावक क्रमांक</td><td>Outward number given to an issued certificate or letter</td></tr>
+    <tr><td>ठराव</td><td>Resolution passed in a Gram Sabha or GP meeting</td></tr>
+    <tr><td>OTP</td><td>One-time password sent to the mobile number for sign-in</td></tr>
+    <tr><td>API</td><td>The server interface that the app and the dashboard use to read and save data</td></tr>
+  </table>
+  <p class="small muted" style="margin-top:6mm">— End of document —</p>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,169 @@
+import { useEffect, useMemo, useState } from 'react';
+import { FileSpreadsheet, Printer, Search } from 'lucide-react';
+import { useGp, gpPath } from '../../context/GpContext';
+import { egramApi } from '../../api/egram';
+import PageHeader from '../../components/layout/PageHeader';
+import RequireGp from '../../components/egram/RequireGp';
+import { Button, Card, EmptyState, FormField, Select, Skeleton, Tabs } from '../../components/ui';
+import { exportExcel, printTable } from '../../utils/excel';
+import { showApiError } from '../../utils/notify';
+import { rupee } from './PropertiesPage';
+
+const MODES = [
+  { key: 'all', label: 'संपूर्ण अहवाल' },
+  { key: 'ward', label: 'वॉर्ड नुसार अहवाल' },
+  { key: 'road', label: 'रस्त्यानुसार अहवाल' },
+];
+
+const HEADERS = ['अ.क्रं.', 'मालमत्ता क्र.', 'वॉर्ड', 'रस्ता', 'धारकाचे नाव', 'भोगवटादार', 'मालमत्तेचे वर्णन', 'क्षेत्रफळ (चौ.फू.)', 'भांडवली मूल्य', 'कराचा दर (‰)', 'इमारत कर', 'खुली जागा कर', 'दिवाबत्ती', 'आरोग्य', 'पाणीपट्टी', 'सूट', 'एकूण कर', 'शेरा'];
+const toCells = (r) => [r.srNo, r.propertyNo, r.ward, r.road, r.owner, r.occupant, r.description.join('; '), r.areaSqft, r.valuation, r.taxRates.join(', '), r.buildingTax, r.openLandTax, r.lightTax, r.healthTax, r.waterTax, r.exemption, r.totalTax, r.remarks || ''];
+
+function Screen() {
+  const { gp } = useGp();
+  const [mode, setMode] = useState('all');
+  const [opts, setOpts] = useState({ periods: [], wards: [], roads: [] });
+  const [f, setF] = useState({ periodId: '', wardId: '', roadId: '' });
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    egramApi
+      .properties(gp.id)
+      .options()
+      .then((o) => {
+        setOpts(o);
+        const n8 = o.periods.find((p) => p.cause === 'namuna8');
+        if (n8) setF((x) => ({ ...x, periodId: String(n8.value) }));
+      })
+      .catch(showApiError);
+  }, [gp.id]);
+
+  const run = async () => {
+    setLoading(true);
+    try {
+      const params = { periodId: f.periodId || undefined, wardId: mode === 'ward' ? f.wardId || undefined : undefined, roadId: mode === 'road' ? f.roadId || undefined : undefined };
+      setData(await egramApi.assessmentRegister(gp.id, params));
+    } catch (err) {
+      showApiError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const title = useMemo(() => {
+    const extra = mode === 'ward' ? opts.wards.find((w) => String(w.value) === f.wardId)?.label : mode === 'road' ? opts.roads.find((r) => String(r.value) === f.roadId)?.label : null;
+    return `नमुना ८ असेसमेंट रजिस्टर — ${gpPath(gp)}${extra ? ` — ${extra}` : ''}`;
+  }, [gp, mode, f, opts]);
+
+  const totalsRow = data && ['', '', '', '', 'एकूण', '', '', data.totals.areaSqft, data.totals.valuation, '', data.totals.buildingTax, data.totals.openLandTax, data.totals.lightTax, data.totals.healthTax, data.totals.waterTax, data.totals.exemption, data.totals.totalTax, ''];
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v ? String(v) : '' }));
+  const needPick = (mode === 'ward' && !f.wardId) || (mode === 'road' && !f.roadId);
+
+  return (
+    <>
+      <PageHeader
+        title="असेसमेंट रजिस्टर"
+        subtitle="नमुना क्रमांक ८ — मालमत्ता कर आकारणी"
+        description="वैयक्तिक मालमत्तेचा तपशील 'नमुना क्रमांक ८' यादीत पाहता येतो"
+        actions={
+          data?.rows?.length > 0 && (
+            <>
+              <Button variant="secondary" icon={FileSpreadsheet} onClick={() => exportExcel('असेसमेंट रजिस्टर', HEADERS, [...data.rows.map(toCells), totalsRow])}>Excel</Button>
+              <Button variant="secondary" icon={Printer} onClick={() => { try { printTable(title, HEADERS, [...data.rows.map(toCells), totalsRow]); } catch (e) { showApiError(e); } }}>प्रिंट / PDF</Button>
+            </>
+          )
+        }
+      />
+
+      <Card className="mb-5 p-5">
+        <Tabs tabs={MODES} value={mode} onChange={setMode} className="mb-5" />
+        <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <FormField id="ar-period" label="कालावधी">
+            <Select id="ar-period" options={opts.periods} value={f.periodId} onChange={set('periodId')} placeholder="सर्व कालावधी" />
+          </FormField>
+          {mode === 'ward' && (
+            <FormField id="ar-ward" label="वॉर्ड क्रं." required>
+              <Select id="ar-ward" options={opts.wards} value={f.wardId} onChange={set('wardId')} />
+            </FormField>
+          )}
+          {mode === 'road' && (
+            <FormField id="ar-road" label="रस्त्याचे नाव" required>
+              <Select id="ar-road" options={opts.roads} value={f.roadId} onChange={set('roadId')} />
+            </FormField>
+          )}
+          <Button icon={Search} onClick={run} loading={loading} disabled={needPick} className="w-full sm:w-auto">
+            रिपोर्ट
+          </Button>
+        </div>
+      </Card>
+
+      {loading && !data ? (
+        <Skeleton className="h-64 w-full" />
+      ) : !data ? (
+        <EmptyState icon={Search} title="अहवाल प्रकार व कालावधी निवडून 'रिपोर्ट' दाबा" description="संपूर्ण, वॉर्डनुसार किंवा रस्त्यानुसार नमुना ८ रजिस्टर" />
+      ) : data.rows.length === 0 ? (
+        <EmptyState title="या निवडीसाठी एकही मालमत्ता नाही" description="वेगळा कालावधी / वॉर्ड / रस्ता निवडून पहा." />
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="border-b border-slate-200 px-5 py-3 text-sm text-slate-600">
+            <b className="text-slate-900">{title}</b> · {data.rows.length} मालमत्ता
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1200px] text-sm">
+              <caption className="sr-only">{title}</caption>
+              <thead className="bg-slate-50 text-left text-xs text-slate-500">
+                <tr>
+                  {['अ.क्रं.', 'मालमत्ता क्र.', 'वॉर्ड / रस्ता', 'धारक / भोगवटादार', 'मालमत्तेचे वर्णन', 'क्षेत्रफळ', 'भांडवली मूल्य', 'कर दर', 'इमारत कर', 'दिवाबत्ती', 'आरोग्य', 'पाणीपट्टी', 'सूट', 'एकूण कर'].map((h, i) => (
+                    <th key={h} scope="col" className={`px-3 py-2.5 font-medium ${i >= 5 ? 'text-right' : ''}`}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data.rows.map((r) => (
+                  <tr key={r.id} className="align-top">
+                    <td className="px-3 py-2.5 text-slate-500">{r.srNo}</td>
+                    <td className="px-3 py-2.5 font-semibold text-slate-900">{r.propertyNo}</td>
+                    <td className="px-3 py-2.5">{r.ward}<span className="block text-xs text-slate-500">{r.road}</span></td>
+                    <td className="px-3 py-2.5"><span className="font-medium text-slate-900">{r.owner}</span><span className="block text-xs text-slate-500">{r.occupant}</span></td>
+                    <td className="px-3 py-2.5 text-xs leading-5 text-slate-600">{r.description.map((d) => <span key={d} className="block">{d}</span>)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{r.areaSqft}<span className="block text-xs text-slate-500">{r.areaSqm} चौ.मी.</span></td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{rupee(r.valuation)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{r.taxRates.join(', ')}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{rupee(r.buildingTax + r.openLandTax)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{rupee(r.lightTax)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{rupee(r.healthTax)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{rupee(r.waterTax)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{r.exemption ? `−${rupee(r.exemption)}` : '—'}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-slate-900 tabular-nums">{rupee(r.totalTax)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                <tr>
+                  <td className="px-3 py-3" colSpan={5}>एकूण</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{data.totals.areaSqft}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{rupee(data.totals.valuation)}</td>
+                  <td />
+                  <td className="px-3 py-3 text-right tabular-nums">{rupee(data.totals.buildingTax + data.totals.openLandTax)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{rupee(data.totals.lightTax)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{rupee(data.totals.healthTax)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{rupee(data.totals.waterTax)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{data.totals.exemption ? `−${rupee(data.totals.exemption)}` : '—'}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{rupee(data.totals.totalTax)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
+
+export default function AssessmentRegisterPage() {
+  return (
+    <RequireGp>
+      <Screen />
+    </RequireGp>
+  );
+}

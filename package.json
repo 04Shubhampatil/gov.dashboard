@@ -1,0 +1,16 @@
+{
+  "name": "gov-dashboard",
+  "private": true,
+  "description": "Gram Panchayat super-admin dashboard: React (web) + Express REST API + MySQL",
+  "scripts": {
+    "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "build": "npm --prefix frontend run build",
+    "db:setup": "npm --prefix backend run migrate && npm --prefix backend run seed",
+    "db:reset": "npm --prefix backend run db:reset",
+    "test": "npm --prefix backend test"
+  },
+  "devDependencies": {
+    "concurrently": "10.0.7"
+  }
+}

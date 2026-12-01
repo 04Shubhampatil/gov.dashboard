@@ -1,0 +1,109 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { authApi } from '../api/auth';
+import { useLocation } from 'react-router-dom';
+import { loginPathOf, portalOfPath, tokenStore } from '../api/tokenStore';
+import { setAuthFailureHandler } from '../api/client';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  // Which panel this page belongs to: /gp/... = gram panchayat panel, everything else = admin panel.
+  // Each panel has its own login and session.
+  const { pathname } = useLocation();
+  const portal = portalOfPath(pathname);
+  tokenStore.setPortal(portal);
+  const [user, setUser] = useState(null);
+  const [permissions, setPermissions] = useState({});
+  const [loading, setLoading] = useState(true);
+
+  const reset = useCallback(() => {
+    setUser(null);
+    setPermissions({});
+  }, []);
+
+  // Restore this panel's session on load (and when moving between panels).
+  useEffect(() => {
+    reset();
+    setLoading(true);
+    setAuthFailureHandler(() => {
+      reset();
+      const target = loginPathOf(portalOfPath(window.location.pathname));
+      if (window.location.pathname !== target) window.location.assign(target);
+    });
+    if (!tokenStore.getAccess() && !tokenStore.getRefresh()) {
+      setLoading(false);
+      return;
+    }
+    // Only a real 401 ends the session. Network errors / 5xx (API restarting, deploy, brief outage)
+    // are retried with back-off and the stored tokens are kept, so users are not logged out by a hiccup.
+    let cancelled = false;
+    const RETRY_DELAYS = [1000, 2000, 3000, 5000, 8000];
+    const restore = async (attempt = 0) => {
+      try {
+        const d = await authApi.me();
+        if (cancelled) return;
+        setUser(d.user);
+        setPermissions(d.permissions || {});
+        setLoading(false);
+      } catch (err) {
+        if (cancelled) return;
+        if (err?.response?.status === 401) {
+          tokenStore.clear();
+          reset();
+          setLoading(false);
+        } else if (attempt < RETRY_DELAYS.length) {
+          setTimeout(() => restore(attempt + 1), RETRY_DELAYS[attempt]);
+        } else {
+          reset(); // give up for now; tokens stay, so a reload restores the session once the API is back
+          setLoading(false);
+        }
+      }
+    };
+    restore();
+    return () => {
+      cancelled = true;
+    };
+  }, [reset, portal]);
+
+  const login = useCallback(async (loginId, password) => {
+    const d = await authApi.login(loginId, password, portal);
+    tokenStore.set(d.tokens);
+    setUser(d.user);
+    setPermissions(d.permissions || {});
+    return d.user;
+  }, [portal]);
+
+  const logout = useCallback(async () => {
+    const refreshToken = tokenStore.getRefresh();
+    try {
+      if (refreshToken) await authApi.logout(refreshToken);
+    } catch {
+      /* ignore — token may already be invalid */
+    }
+    tokenStore.clear();
+    reset();
+  }, [reset]);
+
+  /** True when the current role may perform `action` on `moduleKey`. `moduleKey` null = any logged-in user. */
+  const can = useCallback(
+    (moduleKey, action = 'list') => {
+      if (!user) return false;
+      if (!moduleKey) return true;
+      if (permissions['*']?.[action]) return true;
+      return Boolean(permissions[moduleKey]?.[action]);
+    },
+    [user, permissions]
+  );
+
+  const value = useMemo(
+    () => ({ user, permissions, loading, login, logout, can, setUser, portal, loginPath: loginPathOf(portal) }),
+    [user, permissions, loading, login, logout, can, portal]
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
+  return ctx;
+}

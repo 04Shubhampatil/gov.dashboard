@@ -1,0 +1,110 @@
+@import 'tailwindcss';
+
+/* class-based dark mode: <html class="dark"> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Brand — indigo/violet family, used sparingly */
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-950: #1e1b4b;
+
+  /* Sidebar navy */
+  --color-navy-700: #1c2742;
+  --color-navy-800: #141d33;
+  --color-navy-900: #0c1324;
+  --color-navy-950: #080d1a;
+
+  /* Login / success green (आपले सरकार) */
+  --color-leaf-500: #2f9e44;
+  --color-leaf-600: #1f7a37;
+  --color-leaf-700: #17602c;
+  --color-saffron-500: #f37021;
+
+  /* Admin dashboard palette */
+  --color-ad-sidebar: #101827;
+  --color-ad-bg: #f5f7fb;
+  --color-ad-primary: #2563eb;
+  --color-ad-success: #16a36a;
+  --color-ad-purple: #7952e8;
+  --color-ad-warning: #f59e0b;
+  --color-ad-danger: #dc4545;
+  --color-ad-text: #172033;
+  --color-ad-muted: #64748b;
+  --color-ad-border: #e7ecf3;
+
+  /* E-Gram login palette */
+  --color-eg-primary: #176b3a;
+  --color-eg-secondary: #399b45;
+  --color-eg-dark: #0b3825;
+  --color-eg-saffron: #f28c28;
+  --color-eg-bg: #f7f9f6;
+  --color-eg-text: #1f2937;
+  --color-eg-border: #e2e8f0;
+
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px 0 rgb(16 24 40 / 0.04), 0 1px 3px 0 rgb(16 24 40 / 0.03);
+  --shadow-pop: 0 10px 30px -10px rgb(15 23 42 / 0.25), 0 4px 10px -4px rgb(15 23 42 / 0.1);
+  --shadow-drawer: -12px 0 40px -12px rgb(15 23 42 / 0.25);
+
+  --animate-slide-in-right: slide-in-right 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-fade-in: fade-in 0.15s ease-out;
+  --animate-scale-in: scale-in 0.16s ease-out;
+
+  @keyframes slide-in-right {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1); }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-[#f4f6fb] text-slate-900 dark:bg-slate-950 dark:text-slate-100;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-500/60 ring-offset-2 ring-offset-white dark:ring-offset-slate-900;
+  }
+  ::selection {
+    @apply bg-brand-100 text-brand-900;
+  }
+  input[type='date']::-webkit-calendar-picker-indicator {
+    @apply cursor-pointer opacity-60 dark:invert;
+  }
+}
+
+@utility scrollbar-dark {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.25) transparent;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.5) transparent;
+}
+
+@media print {
+  aside, header, [data-noprint] { display: none !important; }
+  main { padding: 0 !important; margin: 0 !important; }
+}
