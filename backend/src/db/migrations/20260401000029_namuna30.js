@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना ३० — ग्रामपंचायत लेखापरीक्षण आक्षेप पूर्तता नोंदवही.
  *   n30_objections  one row per objection (para) of a नमुना २७ audit report: the objection, amount under
@@ -24,7 +25,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.timestamp('deleted_at').nullable();
     t.index(['grampanchayat_id', 'audit_id'], 'ix_n30_obj_gp_audit');
   });

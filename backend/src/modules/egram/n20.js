@@ -9,6 +9,7 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /**
  * नमुना २० — कामाचे देयक (२०) ख and the work abstract (२०) ख-१. Masters, estimates, tenders and the
@@ -110,13 +111,14 @@ router.post('/bills', allow(PERM, 'create'), validate({ body: billSchema }), asy
     if (!v) throw ApiError.validation([{ field: 'voucherId', message: 'प्रमाणक सापडले नाही' }]);
   }
   const id = await db.transaction(async (trx) => {
-    const last = await trx('n20_bills').where('work_id', b.workId).whereNull('deleted_at').forUpdate().max('bill_no as m').first();
-    const [newId] = await trx('n20_bills').insert({
+    await serialLock(trx, `n20_bills:${b.workId}`);
+    const last = await trx('n20_bills').where('work_id', b.workId).whereNull('deleted_at').modify(forUpdateMysql).max('bill_no as m').first();
+    const newId = await insertId(trx('n20_bills').insert({
       grampanchayat_id: gpId, work_id: b.workId, bill_no: (last?.m || 0) + 1, bill_date: b.billDate, kind: b.kind,
       measured_upto: p.measured, previous_billed: p.billed, gross: R(gross), security_pct: b.securityPct, security: R(security),
       income_tax: b.incomeTax, gst_tds: b.gstTds, royalty: b.royalty, labour_cess: b.labourCess, other_deduction: b.otherDeduction, net: R(gross - ded),
       voucher_id: b.voucherId, remarks: b.remarks, created_by: req.user.id, updated_by: req.user.id,
-    });
+    }));
     return newId;
   });
   res.status(201);

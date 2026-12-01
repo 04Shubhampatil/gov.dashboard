@@ -3,6 +3,7 @@
  * Safe to run again: only rows that are missing (matched by name) are added; nothing is changed or removed.
  */
 const GEO = require('../data/maharashtraGeo');
+const { insertId } = require('../dialect');
 
 const key = (s) => String(s || '').trim().toLowerCase();
 
@@ -17,7 +18,7 @@ exports.seed = async (knex) => {
     for (const [dEn, dMr, talukas] of districts) {
       let district = await knex('districts').whereRaw('LOWER(name_en) = ?', [key(dEn)]).first('id', 'name_mr');
       if (!district) {
-        const [id] = await knex('districts').insert({ division_id: division.id, name_en: dEn, name_mr: dMr });
+        const id = await insertId(knex('districts').insert({ division_id: division.id, name_en: dEn, name_mr: dMr }));
         district = { id };
         added.districts++;
       } else if (!district.name_mr) {

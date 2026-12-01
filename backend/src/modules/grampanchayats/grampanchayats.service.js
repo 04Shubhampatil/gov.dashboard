@@ -2,6 +2,7 @@ const db = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
 const { runList } = require('../../utils/list');
 const { bool, isoOrNull } = require('../../utils/helpers');
+const { insertId, likeOp } = require('../../db/dialect');
 
 const base = () =>
   db('grampanchayats as g')
@@ -62,7 +63,7 @@ const list = (q) =>
 async function options({ blockId, search }) {
   const q = db('grampanchayats').whereNull('deleted_at').where('is_active', 1).orderBy('name_en').limit(50);
   if (blockId) q.where('block_id', blockId);
-  if (search) q.where((w) => w.where('name_en', 'like', `%${search}%`).orWhere('name_mr', 'like', `%${search}%`).orWhere('lgd_code', search));
+  if (search) q.where((w) => w.where('name_en', likeOp(db), `%${search}%`).orWhere('name_mr', likeOp(db), `%${search}%`).orWhere('lgd_code', search));
   return (await q.select('id', 'name_en', 'name_mr', 'lgd_code')).map((r) => ({ id: r.id, nameEn: r.name_en, nameMr: r.name_mr, lgdCode: r.lgd_code }));
 }
 
@@ -97,7 +98,7 @@ async function resolveBlock(trx, b) {
       await trx(table).where('id', row.id).update({ name_en: nameEn, ...(nameMr ? { name_mr: nameMr } : {}), ...(lgd ? { lgd_code: lgd } : {}) });
       return row.id;
     }
-    const [id] = await trx(table).insert({ [parentCol]: parentId, name_en: nameEn, name_mr: nameMr || null, lgd_code: lgd || null });
+    const id = await insertId(trx(table).insert({ [parentCol]: parentId, name_en: nameEn, name_mr: nameMr || null, lgd_code: lgd || null }));
     return id;
   };
 
@@ -117,7 +118,7 @@ async function create(b, actorId) {
   const id = await db.transaction(async (trx) => {
     await assertLgdFree(trx, b.lgdCode);
     const blockId = await resolveBlock(trx, b);
-    const [newId] = await trx('grampanchayats').insert({ ...cols(b, blockId), created_by: actorId, updated_by: actorId });
+    const newId = await insertId(trx('grampanchayats').insert({ ...cols(b, blockId), created_by: actorId, updated_by: actorId }));
     return newId;
   });
   return get(id);

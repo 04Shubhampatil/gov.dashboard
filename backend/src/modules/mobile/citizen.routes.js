@@ -10,6 +10,7 @@ const { sha256, photoUpload, savePhotos, publicVillage, gpInfo, toGpInfo, CERT_T
 const recs = require('./records');
 const { toCitizen } = require('./public.routes');
 const content = require('./content');
+const { insertId } = require('../../db/dialect');
 
 /**
  * Citizen API (/mobile/citizen/*). Signed in with a mobile OTP; the bearer token is an opaque `c.…` session token.
@@ -216,7 +217,7 @@ router.get('/grievances/:id', validate({ params: idParam }), async (req, res) =>
 router.post('/grievances', photoUpload.array('photos', 4), validate({ body: recs.grievanceSchema }), async (req, res) => {
   const b = req.valid.body;
   const newId = await db.transaction(async (trx) => {
-    const [gid] = await trx('grievances').insert({
+    const gid = await insertId(trx('grievances').insert({
       grampanchayat_id: req.gpId,
       citizen_id: req.citizen.id,
       name_en: b.nameEn,
@@ -228,7 +229,7 @@ router.post('/grievances', photoUpload.array('photos', 4), validate({ body: recs
       description: b.description,
       latitude: b.latitude,
       longitude: b.longitude,
-    });
+    }));
     await savePhotos(trx, req.gpId, 'grievance', gid, req.files || []);
     return gid;
   });

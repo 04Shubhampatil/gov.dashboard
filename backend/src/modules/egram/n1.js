@@ -9,6 +9,7 @@ const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId } = require('../../db/dialect');
 
 /**
  * नमुना १ — अंदाजपत्रक. Budget lines are drafted per account head, then certified with the
@@ -175,7 +176,7 @@ router.get('/lines/:id', allow([...C.PERM.n1Budget, ...C.PERM.n1Approve], 'view'
 router.post('/lines', allow(C.PERM.n1Budget, 'create'), validate({ body: lineSchema }), async (req, res) => {
   const b = req.valid.body;
   await checkRefs(req.gp.id, b);
-  const [id] = await db('n1_budget_lines').insert({ ...cols(b), grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id });
+  const id = await insertId(db('n1_budget_lines').insert({ ...cols(b), grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
   created(res, await getLine(req.gp.id, id), 'अंदाजपत्रक नोंद जोडली');
 });
 

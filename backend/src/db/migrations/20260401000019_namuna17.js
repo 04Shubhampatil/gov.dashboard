@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना १७ — अनामत, कर्जाऊ रकमा व कर्ज नोंदवही.
  *   n17_deposits    अनामत रकमा — deposits held (security / earnest money), with the refund on the same record
@@ -12,7 +13,7 @@ const audit = (t, knex) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   t.timestamp('deleted_at').nullable();
 };
 const fy = (t) => t.integer('financial_year_id').unsigned().notNullable().references('financial_years.id').onDelete('RESTRICT');

@@ -1,3 +1,4 @@
+const { isPg, updatedAtDefault } = require('../dialect');
 /**
  * Legacy feature parity (docs/PARITY.md):
  * - users: email becomes the required unique identifier (replaces Surname), all legacy
@@ -41,14 +42,18 @@ exports.up = async (knex) => {
     t.boolean('is_verified').notNullable().defaultTo(true);
     t.boolean('must_change_password').notNullable().defaultTo(false);
   });
-  await knex.raw("ALTER TABLE users MODIFY username VARCHAR(60) NULL");
+  const pg = isPg(knex);
+  await knex.raw(pg ? 'ALTER TABLE users ALTER COLUMN username DROP NOT NULL' : 'ALTER TABLE users MODIFY username VARCHAR(60) NULL');
   await knex.raw("UPDATE users SET marital_status = NULL WHERE marital_status NOT IN ('married')");
-  await knex.raw("ALTER TABLE users MODIFY marital_status ENUM('married','unmarried') NULL");
+  if (pg) {
+    await knex.raw('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_marital_status_check');
+    await knex.raw("ALTER TABLE users ADD CONSTRAINT users_marital_status_check CHECK (marital_status IN ('married','unmarried'))");
+  } else await knex.raw("ALTER TABLE users MODIFY marital_status ENUM('married','unmarried') NULL");
   // Backfill keys for existing rows; give legacy rows without email a placeholder so the column can be required.
   await knex.raw("UPDATE users SET email = CONCAT(COALESCE(username, CONCAT('user', id)), '@example.invalid') WHERE email IS NULL OR email = ''");
   await knex.raw('UPDATE users SET email = LOWER(TRIM(email))');
   await knex.raw('UPDATE users SET email_key = email WHERE deleted_at IS NULL');
-  await knex.raw('ALTER TABLE users MODIFY email VARCHAR(150) NOT NULL');
+  await knex.raw(pg ? 'ALTER TABLE users ALTER COLUMN email SET NOT NULL' : 'ALTER TABLE users MODIFY email VARCHAR(150) NOT NULL');
 
   // ---------- masters ----------
   await knex.schema.alterTable('m_milkat_types', (t) => {
@@ -85,7 +90,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.unique(['district_id', 'financial_year_id', 'tax_type', 'from_sqft'], { indexName: 'uq_lwt_district_year_type_slab' });
   });
 
@@ -97,7 +102,7 @@ exports.up = async (knex) => {
     t.decimal('calculation_value', 8, 4).notNullable().defaultTo(0);
     t.index(['milkat_type_id', 'from_age']);
   });
-  await knex.raw('ALTER TABLE depreciation_rates MODIFY to_age INT UNSIGNED NOT NULL');
+  await knex.raw(pg ? 'ALTER TABLE depreciation_rates ALTER COLUMN to_age SET NOT NULL' : 'ALTER TABLE depreciation_rates MODIFY to_age INT UNSIGNED NOT NULL');
 
   // ---------- modules ----------
   await knex.schema.alterTable('modules', (t) => {
@@ -129,7 +134,8 @@ exports.down = async (knex) => {
     t.dropColumn('calculation_value');
     t.renameColumn('percentage', 'rate');
   });
-  await knex.raw('ALTER TABLE depreciation_rates MODIFY to_age INT UNSIGNED NULL');
+  const pg = isPg(knex);
+  await knex.raw(pg ? 'ALTER TABLE depreciation_rates ALTER COLUMN to_age DROP NOT NULL' : 'ALTER TABLE depreciation_rates MODIFY to_age INT UNSIGNED NULL');
   await knex.schema.dropTableIfExists('light_water_taxes');
   await knex.schema.alterTable('m_up_lekhashirsh', (t) => {
     t.dropForeign(['fund_id']);
@@ -145,10 +151,13 @@ exports.down = async (knex) => {
   await knex.schema.alterTable('m_milkat_types', (t) => {
     for (const c of ['min_rate', 'max_rate', 'construction_rate']) t.dropColumn(c);
   });
-  await knex.raw('ALTER TABLE users MODIFY email VARCHAR(150) NULL');
-  await knex.raw("ALTER TABLE users MODIFY marital_status ENUM('single','married','widowed','divorced') NULL");
+  await knex.raw(pg ? 'ALTER TABLE users ALTER COLUMN email DROP NOT NULL' : 'ALTER TABLE users MODIFY email VARCHAR(150) NULL');
+  if (pg) {
+    await knex.raw('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_marital_status_check');
+    await knex.raw("ALTER TABLE users ADD CONSTRAINT users_marital_status_check CHECK (marital_status IN ('single','married','widowed','divorced'))");
+  } else await knex.raw("ALTER TABLE users MODIFY marital_status ENUM('single','married','widowed','divorced') NULL");
   await knex.raw("UPDATE users SET username = CONCAT('user', id) WHERE username IS NULL");
-  await knex.raw('ALTER TABLE users MODIFY username VARCHAR(60) NOT NULL');
+  await knex.raw(pg ? 'ALTER TABLE users ALTER COLUMN username SET NOT NULL' : 'ALTER TABLE users MODIFY username VARCHAR(60) NOT NULL');
   await knex.schema.alterTable('users', (t) => {
     for (const c of [
       'email_key', 'first_name', 'middle_name', 'gp_status', 'lgd_id', 'percentage', 'unique_no', 'csc_id',

@@ -4,6 +4,7 @@ const { runList } = require('../../utils/list');
 const { bool, isoOrNull } = require('../../utils/helpers');
 const { ACTIONS, SUPER_ADMIN_SLUG } = require('../../config/modules');
 const { invalidate } = require('./permissions.service');
+const { insertId } = require('../../db/dialect');
 
 const userCount = db('users').whereRaw('users.role_id = r.id').whereNull('deleted_at').count('*').as('user_count');
 const SELECT = ['r.id', 'r.slug', 'r.name', 'r.name_mr', 'r.is_system', 'r.is_active', 'r.created_at', userCount];
@@ -62,7 +63,7 @@ async function makeSlug(b, excludeId) {
 
 async function createRole(b) {
   const slug = await makeSlug(b);
-  const [id] = await db('roles').insert({ slug, name: b.name, name_mr: b.nameMr ?? null });
+  const id = await insertId(db('roles').insert({ slug, name: b.name, name_mr: b.nameMr ?? null }));
   return getRole(id);
 }
 

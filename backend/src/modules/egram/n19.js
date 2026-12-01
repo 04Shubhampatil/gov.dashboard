@@ -9,6 +9,7 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId, textSql, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /**
  * नमुना १९ — रोजंदारीवरील मजुरांची हजेरी व खर्च पावती.
@@ -103,7 +104,7 @@ async function checkAtt(gpId, b, excludeId) {
 router.post('/attendance', allow(PERM, 'create'), validate({ body: attSchema }), async (req, res) => {
   const b = req.valid.body;
   const { fy, days, present } = await checkAtt(req.gp.id, b);
-  const [id] = await db('n19_attendance').insert({ grampanchayat_id: req.gp.id, worker_id: b.workerId, financial_year_id: fy.id, month: b.month, work: b.work, days, present, created_by: req.user.id, updated_by: req.user.id });
+  const id = await insertId(db('n19_attendance').insert({ grampanchayat_id: req.gp.id, worker_id: b.workerId, financial_year_id: fy.id, month: b.month, work: b.work, days, present, created_by: req.user.id, updated_by: req.user.id }));
   res.status(201);
   ok(res, toAtt(await getAtt(req.gp.id, id)));
 });
@@ -166,7 +167,7 @@ router.get('/vouchers', allow(PERM, 'list'), validate({ query: listQuerySchema.e
     {
       base: () => vBase(req.gp.id),
       select: V_SELECT,
-      searchColumns: ['w.name', 'x.work', 'ac.name', db.raw('CAST(x.voucher_no AS CHAR)')],
+      searchColumns: ['w.name', 'x.work', 'ac.name', db.raw(textSql(db, 'x.voucher_no'))],
       sortMap: { id: 'x.id', voucherNo: 'x.voucher_no', payDate: 'x.pay_date', worker: 'w.name', net: 'x.net' },
       defaultSort: 'x.id',
       statusColumn: db.raw('(x.cancelled_at is null)'),
@@ -226,13 +227,14 @@ router.post('/vouchers', allow(PERM, 'create'), validate({ body: vSchema }), asy
   const id = await db.transaction(async (trx) => {
     // one live voucher per attendance (worker × month)
     if (await trx('n19_vouchers').where('attendance_id', att.id).whereNull('cancelled_at').forUpdate().first('id')) throw ApiError.conflict('या हजेरीचा पगार आधीच दिला आहे', [{ field: 'attendanceId', message: 'या मजुराच्या या महिन्याचा पगार आधीच दिला आहे' }]);
-    const last = await trx('n19_vouchers').where({ grampanchayat_id: gpId, financial_year_id: fy.id, fund_id: b.fundId }).forUpdate().max('voucher_no as m').first();
-    const [newId] = await trx('n19_vouchers').insert({
+    await serialLock(trx, `n19_vouchers:${gpId}`);
+    const last = await trx('n19_vouchers').where({ grampanchayat_id: gpId, financial_year_id: fy.id, fund_id: b.fundId }).modify(forUpdateMysql).max('voucher_no as m').first();
+    const newId = await insertId(trx('n19_vouchers').insert({
       grampanchayat_id: gpId, financial_year_id: fy.id, fund_id: b.fundId, voucher_no: (last?.m || 0) + 1, month: att.month, pay_date: b.payDate, attendance_id: att.id, worker_id: att.worker_id,
       work: b.work, account_id: b.accountId, daily_rate: wage.daily_wage, days: att.present, gross: R(gross), penalty: b.penalty, net: R(gross - P(b.penalty)),
       payment_mode: b.paymentMode, bank_id: b.paymentMode === 'cash' ? null : b.bankId, cheque_no: b.paymentMode === 'cheque' ? b.chequeNo : null, cheque_date: b.paymentMode === 'cheque' ? b.chequeDate : null,
       ref1: b.paymentMode === 'neft' ? b.ref1 : null, ref2: b.paymentMode === 'neft' ? b.ref2 : null, created_by: req.user.id, updated_by: req.user.id,
-    });
+    }));
     return newId;
   });
   res.status(201);

@@ -4,6 +4,7 @@ const ApiError = require('../../utils/ApiError');
 const { runList } = require('../../utils/list');
 const { bool, num, isoOrNull } = require('../../utils/helpers');
 const { getMaster } = require('../../config/masters');
+const { insertId } = require('../../db/dialect');
 
 /** Normalised key used for case/space-insensitive uniqueness. */
 const nameKey = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -148,7 +149,7 @@ const forMaster = (master) => {
 
   async function create(b, actorId) {
     await validateRefs(b);
-    const [id] = await db(t).insert({ ...cols(b), created_by: actorId, updated_by: actorId });
+    const id = await insertId(db(t).insert({ ...cols(b), created_by: actorId, updated_by: actorId }));
     return get(id);
   }
 

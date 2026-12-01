@@ -3,6 +3,7 @@ const db = require('../../config/db');
 const { ok } = require('../../utils/response');
 const { SUPER_ADMIN_SLUG } = require('../../config/modules');
 const { MASTERS } = require('../../config/masters');
+const { dateFormatSql, daysAgoSql, isPg, countIf } = require('../../db/dialect');
 
 const router = Router();
 
@@ -21,8 +22,8 @@ async function monthly(base, alias) {
   since.setUTCMonth(since.getUTCMonth() - (MONTHS - 1));
   const rows = await base()
     .where(`${alias}.created_at`, '>=', since)
-    .groupByRaw(`DATE_FORMAT(${alias}.created_at, '%Y-%m')`)
-    .select(db.raw(`DATE_FORMAT(${alias}.created_at, '%Y-%m') as month`))
+    .groupByRaw(dateFormatSql(db, `${alias}.created_at`, '%Y-%m'))
+    .select(db.raw(`${dateFormatSql(db, `${alias}.created_at`, '%Y-%m')} as month`))
     .count({ c: '*' });
   const map = Object.fromEntries(rows.map((r) => [r.month, Number(r.c)]));
   return Array.from({ length: MONTHS }, (_, i) => {
@@ -34,7 +35,7 @@ async function monthly(base, alias) {
 }
 
 const createdBetween = (qb, col, fromDaysAgo, toDaysAgo) =>
-  count(qb.where(col, '>=', db.raw('NOW() - INTERVAL ? DAY', [fromDaysAgo])).where(col, '<', db.raw('NOW() - INTERVAL ? DAY', [toDaysAgo])));
+  count(qb.where(col, '>=', db.raw(daysAgoSql(db), [fromDaysAgo])).where(col, '<', db.raw(daysAgoSql(db), [toDaysAgo])));
 
 /** Headline counts and trends for the home screen. Any authenticated user may read them. */
 router.get('/summary', async (_req, res) => {
@@ -112,9 +113,9 @@ const logins = () =>
 /** Logins per calendar day for the last 7 days (oldest first, empty days = 0). */
 async function loginsPerDay() {
   const rows = await logins()
-    .where('t.created_at', '>=', db.raw('CURDATE() - INTERVAL 6 DAY'))
-    .groupByRaw("DATE_FORMAT(t.created_at, '%Y-%m-%d')")
-    .select(db.raw("DATE_FORMAT(t.created_at, '%Y-%m-%d') as day"))
+    .where('t.created_at', '>=', db.raw(isPg(db) ? "CURRENT_DATE - INTERVAL '6 day'" : 'CURDATE() - INTERVAL 6 DAY'))
+    .groupByRaw(dateFormatSql(db, 't.created_at', '%Y-%m-%d'))
+    .select(db.raw(`${dateFormatSql(db, 't.created_at', '%Y-%m-%d')} as day`))
     .count({ c: '*' })
     .countDistinct({ u: 't.user_id' });
   const map = Object.fromEntries(rows.map((r) => [r.day, { logins: Number(r.c), users: Number(r.u) }]));
@@ -135,7 +136,7 @@ async function districtsTop(limit = 6) {
     .join('districts as d', 'd.id', 'b.district_id')
     .whereNull('g.deleted_at')
     .groupBy('d.id', 'd.name_en', 'd.name_mr')
-    .select('d.id', 'd.name_en', 'd.name_mr', db.raw('COUNT(*) as gps'), db.raw('SUM(g.is_active = 1) as active_gps'))
+    .select('d.id', 'd.name_en', 'd.name_mr', db.raw('COUNT(*) as gps'), db.raw(`${countIf('g.is_active = 1')} as active_gps`))
     .orderBy('gps', 'desc')
     .orderBy('d.name_en')
     .limit(limit);
@@ -168,8 +169,8 @@ async function masterEntriesBetween(fromDaysAgo, toDaysAgo) {
       count(
         db(m.table)
           .whereNull('deleted_at')
-          .where('created_at', '>=', db.raw('NOW() - INTERVAL ? DAY', [fromDaysAgo]))
-          .where('created_at', '<', db.raw('NOW() - INTERVAL ? DAY', [toDaysAgo])),
+          .where('created_at', '>=', db.raw(daysAgoSql(db), [fromDaysAgo]))
+          .where('created_at', '<', db.raw(daysAgoSql(db), [toDaysAgo])),
       ),
     ),
   );

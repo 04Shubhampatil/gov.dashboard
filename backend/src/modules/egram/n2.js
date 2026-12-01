@@ -9,6 +9,7 @@ const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const { classify, bySide, yearAndFund } = require('./classify');
 const C = require('./constants');
+const { insertId, textSql, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /**
  * नमुना २ — पुरवणी अंदाजपत्रक and पुनर्विनियोजन व नियतवाटप.
@@ -83,7 +84,7 @@ router.get('/entries', allow(PERM, 'list'), validate({ query: listQuery }), asyn
     {
       base: () => base(req.gp.id),
       select: SELECT,
-      searchColumns: ['fu.name', 'tu.name', 'e.resolution_no', 'e.remarks', db.raw('CAST(e.sr_no AS CHAR)')],
+      searchColumns: ['fu.name', 'tu.name', 'e.resolution_no', 'e.remarks', db.raw(textSql(db, 'e.sr_no'))],
       sortMap: { id: 'e.id', srNo: 'e.sr_no', entryDate: 'e.entry_date', amount: 'e.amount', fromName: 'fu.name', toName: 'tu.name' },
       defaultSort: 'e.id',
       statusColumn: db.raw('(e.deleted_at is null)'),
@@ -168,8 +169,9 @@ router.post('/entries', allow(PERM, 'create'), validate({ body: entrySchema }), 
   const gpId = req.gp.id;
   await checkEntry(gpId, b);
   const id = await db.transaction(async (trx) => {
-    const last = await trx('n2_reappropriations').where({ grampanchayat_id: gpId, financial_year_id: b.financialYearId }).forUpdate().max('sr_no as m').first();
-    const [newId] = await trx('n2_reappropriations').insert({ grampanchayat_id: gpId, sr_no: (last?.m || 0) + 1, ...cols(b), created_by: req.user.id, updated_by: req.user.id });
+    await serialLock(trx, `n2_reappropriations:${gpId}`);
+    const last = await trx('n2_reappropriations').where({ grampanchayat_id: gpId, financial_year_id: b.financialYearId }).modify(forUpdateMysql).max('sr_no as m').first();
+    const newId = await insertId(trx('n2_reappropriations').insert({ grampanchayat_id: gpId, sr_no: (last?.m || 0) + 1, ...cols(b), created_by: req.user.id, updated_by: req.user.id }));
     return newId;
   });
   res.status(201);

@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना ३१ — प्रवास भत्ता देयक.
  *   n31_modes     प्रवास प्रकार — bus, rail, own vehicle…; paid per km (rate master) or at the actual fare
@@ -14,7 +15,7 @@ const audit = (t, knex) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   t.timestamp('deleted_at').nullable();
 };
 const CATEGORIES = ['sarpanch', 'upsarpanch', 'member', 'employee'];

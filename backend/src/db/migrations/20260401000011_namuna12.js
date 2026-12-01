@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना १२ — आकस्मित खर्चाचे प्रमाणक (contingent expenditure vouchers) and suppliers.
  * A voucher records a bill (base + additions), the deductions withheld, the amount paid and how it
@@ -8,7 +9,7 @@ const audit = (t, knex) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   t.timestamp('deleted_at').nullable();
 };
 const gp = (t) => t.integer('grampanchayat_id').unsigned().notNullable().references('grampanchayats.id').onDelete('RESTRICT');
@@ -98,7 +99,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.unique(['grampanchayat_id', 'financial_year_id', 'fund_id', 'voucher_no'], { indexName: 'uq_n12_voucher_no' });
     t.index(['grampanchayat_id', 'financial_year_id']);
   });

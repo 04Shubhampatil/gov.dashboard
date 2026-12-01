@@ -9,6 +9,7 @@ const { idParam } = require('../../utils/list');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId } = require('../../db/dialect');
 
 /**
  * नमुना १४ — मुद्रांक हिशेब नोंदवही.
@@ -115,7 +116,7 @@ router.get('/entries/:id', allow(PERM, 'view'), validate({ params: idParam }), a
 router.post('/entries', allow(PERM, 'create'), validate({ body: entrySchema }), async (req, res) => {
   const b = req.valid.body;
   const { fy, rate } = await checkEntry(req.gp.id, b);
-  const [id] = await db('n14_entries').insert({ grampanchayat_id: req.gp.id, ...cols(b, fy, rate), created_by: req.user.id, updated_by: req.user.id });
+  const id = await insertId(db('n14_entries').insert({ grampanchayat_id: req.gp.id, ...cols(b, fy, rate), created_by: req.user.id, updated_by: req.user.id }));
   res.status(201);
   ok(res, toEntry(await getEntry(req.gp.id, id)));
 });

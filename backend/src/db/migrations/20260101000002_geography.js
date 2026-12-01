@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /** Division -> District -> Block (taluka) -> Grampanchayat, plus the user/GP assignment table. */
 const base = (t, knex) => {
   t.increments('id').unsigned();
@@ -6,7 +7,7 @@ const base = (t, knex) => {
   t.string('lgd_code', 20).nullable();
   t.boolean('is_active').notNullable().defaultTo(true);
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
 };
 
 exports.up = async (knex) => {

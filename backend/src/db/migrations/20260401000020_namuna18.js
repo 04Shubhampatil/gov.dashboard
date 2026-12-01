@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना १८ — किरकोळ रोकड वही / खर्च प्रमाणक (न.क्र. १८). Petty expenses of a fund and year:
  *   mode 'advance'  spent out of an advance — an issued नमुना १२ voucher of the same year and fund; the
@@ -24,7 +25,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.timestamp('deleted_at').nullable();
     t.index(['grampanchayat_id', 'financial_year_id', 'fund_id'], 'ix_n18_gp_fy_fund');
   });

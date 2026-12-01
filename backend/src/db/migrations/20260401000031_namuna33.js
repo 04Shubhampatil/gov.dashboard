@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना ३३ — वृक्ष नोंदवही.
  *   n33_types     वृक्ष प्रकार (species) and its kind
@@ -12,7 +13,7 @@ const audit = (t, knex) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   t.timestamp('deleted_at').nullable();
 };
 

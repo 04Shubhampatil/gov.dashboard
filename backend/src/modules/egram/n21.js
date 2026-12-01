@@ -9,6 +9,7 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId, textSql, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /**
  * नमुना २१ — कर्मचारी पगार.
@@ -70,7 +71,7 @@ router.get('/salaries', allow(PERM, 'list'), validate({ query: listQuerySchema.e
   const { data, meta } = await runList(
     {
       base: () => base(req.gp.id), select: SELECT,
-      searchColumns: ['e.name', 'ac.name', db.raw('CAST(x.voucher_no AS CHAR)')],
+      searchColumns: ['e.name', 'ac.name', db.raw(textSql(db, 'x.voucher_no'))],
       sortMap: { id: 'x.id', voucherNo: 'x.voucher_no', month: 'x.month', employee: 'e.name', net: 'x.net' },
       defaultSort: 'x.id',
       statusColumn: db.raw('(x.cancelled_at is null)'),
@@ -136,13 +137,14 @@ router.post('/salaries', allow(PERM, 'create'), validate({ body: schema }), asyn
     if (await trx('n21_salaries').where({ grampanchayat_id: gpId, employee_id: b.employeeId, month: b.month }).whereNull('cancelled_at').forUpdate().first('id')) {
       throw ApiError.conflict('या कर्मचाऱ्याचा या महिन्याचा पगार आधीच दिला आहे', [{ field: 'month', message: 'या कर्मचाऱ्याचा या महिन्याचा पगार आधीच दिला आहे' }]);
     }
-    const last = await trx('n21_salaries').where({ grampanchayat_id: gpId, financial_year_id: fy.id, fund_id: b.fundId }).forUpdate().max('voucher_no as m').first();
-    const [newId] = await trx('n21_salaries').insert({
+    await serialLock(trx, `n21_salaries:${gpId}`);
+    const last = await trx('n21_salaries').where({ grampanchayat_id: gpId, financial_year_id: fy.id, fund_id: b.fundId }).modify(forUpdateMysql).max('voucher_no as m').first();
+    const newId = await insertId(trx('n21_salaries').insert({
       grampanchayat_id: gpId, financial_year_id: fy.id, fund_id: b.fundId, voucher_no: (last?.m || 0) + 1, month: b.month, pay_date: b.payDate, employee_id: b.employeeId, account_id: b.accountId,
       ...Object.fromEntries([...EARN, ...DED].map((k) => [k, b[camel(k)]])), gross: R(gross), deductions: R(ded), net: R(gross - ded),
       payment_mode: b.paymentMode, bank_id: b.paymentMode === 'cash' ? null : b.bankId, cheque_no: b.paymentMode === 'cheque' ? b.chequeNo : null, cheque_date: b.paymentMode === 'cheque' ? b.chequeDate : null,
       ref1: b.paymentMode === 'neft' ? b.ref1 : null, remarks: b.remarks, created_by: req.user.id, updated_by: req.user.id,
-    });
+    }));
     return newId;
   });
   res.status(201);

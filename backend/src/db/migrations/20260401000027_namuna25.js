@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना २५ — गुंतवणूक नोंदवही.
  *   n25_types        गुंतवणुकीचा प्रकार (मुदत ठेव, राष्ट्रीय बचत पत्र, शासकीय रोखे…) — per gram panchayat
@@ -10,7 +11,7 @@ const audit = (t, knex) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   t.timestamp('deleted_at').nullable();
 };
 

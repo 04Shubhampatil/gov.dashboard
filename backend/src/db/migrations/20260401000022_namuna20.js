@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना २० — कामांची नोंदवही (works): masters, estimate, tender, measurement book and bills.
  *   n20_works         कामाचा प्रकार माहिती — the works (category + name)
@@ -14,7 +15,7 @@ const audit = (t, knex) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   t.timestamp('deleted_at').nullable();
 };
 const work = (t) => t.integer('work_id').unsigned().notNullable().references('n20_works.id').onDelete('RESTRICT');

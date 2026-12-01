@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { likeOp } = require('../db/dialect');
 
 /** Shared query-string schema for every paginated list endpoint. */
 const listQuerySchema = z.object({
@@ -39,7 +40,7 @@ async function runList(cfg, q) {
     if (cfg.applyFilters) cfg.applyFilters(qb);
     if (search && cfg.searchColumns?.length) {
       const term = `%${escapeLike(search)}%`;
-      qb.where((w) => cfg.searchColumns.forEach((col) => w.orWhere(col, 'like', term)));
+      qb.where((w) => cfg.searchColumns.forEach((col) => w.orWhere(col, likeOp(qb), term)));
     }
     if (status !== 'all') qb.where(cfg.statusColumn, status === 'active' ? 1 : 0);
     return qb;

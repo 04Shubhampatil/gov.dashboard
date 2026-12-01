@@ -1,10 +1,8 @@
-const fs = require('fs');
-const path = require('path');
 const { Router } = require('express');
 const { z } = require('zod');
 const db = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
-const { UPLOAD_DIR } = require('../../config/uploads');
+const { removeUpload } = require('../../config/uploads');
 const { validate } = require('../../middleware/validate');
 const { ok, created } = require('../../utils/response');
 const { listQuerySchema, idParam, runList } = require('../../utils/list');
@@ -76,8 +74,8 @@ router.get('/dashboard', async (req, res) => {
     props().whereNotIn('id', verifiedIds).count({ c: '*' }).first(),
     fy ? props().where('created_at', '>=', fy.start_date).count({ c: '*' }).first() : { c: 0 },
     fy ? db('n9_demands').where({ grampanchayat_id: gpId, financial_year_id: fy.id }).select('id', 'total') : [],
-    db('grievances').where('grampanchayat_id', gpId).select(db.raw('count(*) as total'), db.raw("sum(status = 'pending') as pending")).first(),
-    db('certificate_requests').where('grampanchayat_id', gpId).select(db.raw('count(*) as total'), db.raw("sum(status = 'pending') as pending")).first(),
+    db('grievances').where('grampanchayat_id', gpId).select(db.raw('count(*) as total'), db.raw(`${countIf("status = 'pending'")} as pending`)).first(),
+    db('certificate_requests').where('grampanchayat_id', gpId).select(db.raw('count(*) as total'), db.raw(`${countIf("status = 'pending'")} as pending`)).first(),
     db('sabhas').where('grampanchayat_id', gpId).where('status', 'scheduled').where('sabha_date', '>=', db.raw('CURRENT_DATE')).orderBy('sabha_date').select('*'),
     db('gp_notices').where({ grampanchayat_id: gpId, is_active: 1 }).orderBy('id', 'desc').limit(5),
   ]);
@@ -151,7 +149,7 @@ router.get(
         base: () => propBase(req.gp.id),
         select: PROP_SELECT,
         searchColumns: ['x.property_no', 'o.name', 'o.mobile'],
-        sortMap: { id: 'x.id', propertyNo: db.raw('CAST(x.property_no AS UNSIGNED)'), owner: 'o.name', verifiedAt: 'pv.created_at' },
+        sortMap: { id: 'x.id', propertyNo: db.raw(numSql(db, 'x.property_no')), owner: 'o.name', verifiedAt: 'pv.created_at' },
         naturalSort: 'x.id',
         statusColumn: 'x.is_active',
         applyFilters: (qb) => {
@@ -250,7 +248,7 @@ router.post('/verification/property/:id', allow(K.verify, 'create'), S.photoUplo
   if (files.length < 2) throw ApiError.validation([{ field: 'photos', message: 'किमान २ फोटो आवश्यक' }]);
   if (b.latitude === null || b.longitude === null) throw ApiError.validation([{ field: 'latitude', message: 'GPS स्थान आवश्यक' }]);
   const vid = await db.transaction(async (trx) => {
-    const [id] = await trx('property_verifications').insert({
+    const id = await insertId(trx('property_verifications').insert({
       grampanchayat_id: gpId,
       property_id: prop.id,
       condition: b.condition,
@@ -266,7 +264,7 @@ router.post('/verification/property/:id', allow(K.verify, 'create'), S.photoUplo
       accuracy: b.accuracy,
       qr_scanned: Boolean(b.qrScanned),
       verified_by: req.user.id,
-    });
+    }));
     await S.savePhotos(trx, gpId, 'verification', id, files, b.labels);
     return id;
   });
@@ -359,7 +357,7 @@ router.get('/grievances/:id', allow(K.grv, 'view'), validate({ params: idParam }
 router.post('/grievances', allow(K.grv, 'create'), S.photoUpload.array('photos', 4), validate({ body: recs.grievanceSchema }), async (req, res) => {
   const b = req.valid.body;
   const id = await db.transaction(async (trx) => {
-    const [gid] = await trx('grievances').insert({
+    const gid = await insertId(trx('grievances').insert({
       grampanchayat_id: req.gp.id,
       name_en: b.nameEn,
       name_mr: b.nameMr,
@@ -370,7 +368,7 @@ router.post('/grievances', allow(K.grv, 'create'), S.photoUpload.array('photos',
       description: b.description,
       latitude: b.latitude,
       longitude: b.longitude,
-    });
+    }));
     await S.savePhotos(trx, req.gp.id, 'grievance', gid, req.files || []);
     return gid;
   });
@@ -425,7 +423,7 @@ const sabhaSchema = z.object({
 const sabhaRow = (b) => ({ type: b.type, title: b.title, sabha_date: b.date, sabha_time: b.time, venue: b.venue, agenda: b.agenda, status: b.status, present_count: b.presentCount, minutes: b.minutes });
 
 router.post('/sabhas', allow(K.sabha, 'create'), validate({ body: sabhaSchema }), async (req, res) => {
-  const [id] = await db('sabhas').insert({ ...sabhaRow(req.valid.body), grampanchayat_id: req.gp.id, created_by: req.user.id });
+  const id = await insertId(db('sabhas').insert({ ...sabhaRow(req.valid.body), grampanchayat_id: req.gp.id, created_by: req.user.id }));
   created(res, S.toSabha(await db('sabhas').where('id', id).first()), 'सभा नोंदवली');
 });
 
@@ -441,7 +439,7 @@ router.get('/notices', allow(K.notice, 'list'), async (req, res) => {
 });
 
 router.post('/notices', allow(K.notice, 'create'), validate({ body: z.object({ title: z.string().trim().min(3, 'सूचना लिहा').max(300), body: optStr(5000) }) }), async (req, res) => {
-  const [id] = await db('gp_notices').insert({ grampanchayat_id: req.gp.id, title: req.valid.body.title, body: req.valid.body.body, created_by: req.user.id });
+  const id = await insertId(db('gp_notices').insert({ grampanchayat_id: req.gp.id, title: req.valid.body.title, body: req.valid.body.body, created_by: req.user.id }));
   created(res, S.toNotice(await db('gp_notices').where('id', id).first()), 'सूचना प्रसिद्ध केली');
 });
 
@@ -616,7 +614,7 @@ router.post('/registers', allow(K.reg, 'create'), S.photoUpload.array('photos', 
   if (dup) throw ApiError.validation([{ field: 'registerNo', message: `नोंदणी क्रमांक ${no}/${year} आधीच वापरला आहे` }]);
   const [pk, sk, ek] = REG_KEYS[b.type];
   const id = await db.transaction(async (trx) => {
-    const [rid] = await trx('civil_registers').insert({
+    const rid = await insertId(trx('civil_registers').insert({
       grampanchayat_id: gpId,
       type: b.type,
       register_no: no,
@@ -627,7 +625,7 @@ router.post('/registers', allow(K.reg, 'create'), S.photoUpload.array('photos', 
       event_date: data[ek] || null,
       data: JSON.stringify(data),
       created_by: req.user.id,
-    });
+    }));
     await S.savePhotos(trx, gpId, 'register', rid, req.files || [], b.labels);
     return rid;
   });
@@ -804,6 +802,7 @@ router.post('/sabhas/:id/complete', allow(K.sabha, 'edit'), validate({ params: i
  * `photo` file is sent, otherwise JSON. Fields left out stay unchanged; '' clears an optional field.
  */
 const usersSvc = require('../users/users.service');
+const { insertId, numSql, countIf } = require('../../db/dialect');
 router.get('/me', async (req, res) => ok(res, await usersSvc.getSessionUser(req.user.id)));
 
 const keep = (schema) => z.preprocess((v) => (v === '' ? null : v), z.union([z.null(), schema]).optional());
@@ -819,7 +818,7 @@ const meSchema = z.object({
 const ME_COLS = { fullName: 'full_name', fullNameMr: 'full_name_mr', firstName: 'first_name', middleName: 'middle_name', email: 'email', address: 'address', pincode: 'pincode' };
 
 router.put('/me', S.photoUpload.single('photo'), async (req, res) => {
-  const dropFile = () => req.file && fs.promises.unlink(path.join(UPLOAD_DIR, req.file.filename)).catch(() => {});
+  const dropFile = () => req.file && removeUpload(req.file.filename);
   const parsed = meSchema.safeParse(req.body || {});
   if (!parsed.success) {
     dropFile();
@@ -847,7 +846,7 @@ router.put('/me', S.photoUpload.single('photo'), async (req, res) => {
   if (!Object.keys(row).length) throw ApiError.validation([{ field: '_', message: 'बदलण्यासाठी माहिती पाठवा' }]);
   row.updated_by = req.user.id;
   await db('users').where('id', req.user.id).update(row);
-  if (req.file && me.profile_pic) fs.promises.unlink(path.join(UPLOAD_DIR, path.basename(me.profile_pic))).catch(() => {});
+  if (req.file && me.profile_pic) removeUpload(me.profile_pic);
   ok(res, await usersSvc.getSessionUser(req.user.id), undefined, 'प्रोफाइल अद्ययावत केले');
 });
 

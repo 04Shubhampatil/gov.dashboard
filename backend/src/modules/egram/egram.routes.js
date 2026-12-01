@@ -7,6 +7,7 @@ const { num } = require('../../utils/helpers');
 const { gpAccess, gpQuery, toGp, allow } = require('./gpAccess');
 const { mountMasters, periodLabel } = require('./gpMasters');
 const C = require('./constants');
+const { numSql, likeOp } = require('../../db/dialect');
 
 /**
  * e-Gram (gram panchayat) workspace API.
@@ -24,7 +25,7 @@ router.get('/gps', validate({ query: z.object({ search: z.string().trim().max(10
   const q = gpQuery().where('g.is_active', 1).orderBy('g.name_en').limit(30);
   q.join('user_grampanchayats as ug', 'ug.grampanchayat_id', 'g.id').where('ug.user_id', req.user.id);
   const s = req.valid.query.search;
-  if (s) q.where((w) => w.where('g.name_en', 'like', `%${s}%`).orWhere('g.name_mr', 'like', `%${s}%`).orWhere('g.lgd_code', 'like', `${s}%`));
+  if (s) q.where((w) => w.where('g.name_en', likeOp(db), `%${s}%`).orWhere('g.name_mr', likeOp(db), `%${s}%`).orWhere('g.lgd_code', likeOp(db), `${s}%`));
   ok(res, (await q).map(toGp));
 });
 
@@ -163,7 +164,7 @@ gp.get(
         if (q.roadId) qb.where('x.road_id', q.roadId);
       })
       .orderBy('w.ward_no')
-      .orderByRaw('CAST(x.property_no AS UNSIGNED), x.property_no')
+      .orderByRaw(`${numSql(db, 'x.property_no')}, x.property_no`)
       .select('x.*', 'w.ward_no', 'w.name as ward_name', 'rd.name as road_name', 'o.name as owner', 'oc.name as occupant');
 
     const floors = rows.length

@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
 const { Router } = require('express');
 const multer = require('multer');
@@ -12,7 +10,7 @@ const ApiError = require('../../utils/ApiError');
 const schemas = require('./users.schemas');
 const svc = require('./users.service');
 const { importUsers, TEMPLATE } = require('./users.import');
-const { UPLOAD_DIR } = require('../../config/uploads');
+const { uploadStorage, removeUpload } = require('../../config/uploads');
 
 const router = Router();
 const M = 'users';
@@ -25,11 +23,8 @@ const csvUpload = multer({
 
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const picUpload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOAD_DIR,
-    // Random name: never trust the client filename.
-    filename: (_req, file, cb) => cb(null, `user-${crypto.randomBytes(12).toString('hex')}${IMAGE_TYPES[file.mimetype]}`),
-  }),
+  // Random name: never trust the client filename.
+  storage: uploadStorage((_req, file) => `user-${crypto.randomBytes(12).toString('hex')}${IMAGE_TYPES[file.mimetype]}`),
   limits: { fileSize: 2 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => cb(IMAGE_TYPES[file.mimetype] ? null : ApiError.badRequest('Profile picture must be JPG, PNG or WebP'), !!IMAGE_TYPES[file.mimetype]),
 });
@@ -85,10 +80,10 @@ router.post('/:id/profile-pic', authorize(M, 'edit'), validate({ params: idParam
   if (!req.file) throw ApiError.validation([{ field: 'file', message: 'Choose an image' }]);
   try {
     const { previous, profilePicUrl } = await svc.setProfilePic(req.valid.params.id, req.file.filename, req.user.id);
-    if (previous) fs.promises.unlink(path.join(UPLOAD_DIR, path.basename(previous))).catch(() => {});
+    if (previous) removeUpload(previous);
     ok(res, { profilePicUrl }, undefined, 'Profile picture updated');
   } catch (e) {
-    fs.promises.unlink(req.file.path).catch(() => {});
+    removeUpload(req.file.filename);
     throw e;
   }
 });

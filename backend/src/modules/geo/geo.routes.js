@@ -20,18 +20,18 @@ const geo = (r, parentKey, parentCol) => ({
 });
 
 router.get('/divisions', async (_req, res) => {
-  const rows = await db('divisions').where('is_active', 1).orderBy('name_en');
+  const rows = await db('divisions').where('is_active', 1).orderBy('name_en').orderBy('id');
   ok(res, rows.map((r) => geo(r)));
 });
 
 router.get('/districts', validate({ query: z.object({ divisionId: optionalId }) }), async (req, res) => {
-  const q = db('districts').where('is_active', 1).orderBy('name_en');
+  const q = db('districts').where('is_active', 1).orderBy('name_en').orderBy('id');
   if (req.valid.query.divisionId) q.where('division_id', req.valid.query.divisionId);
   ok(res, (await q).map((r) => geo(r, 'divisionId', 'division_id')));
 });
 
 router.get('/blocks', validate({ query: z.object({ districtId: optionalId }) }), async (req, res) => {
-  const q = db('blocks').where('is_active', 1).orderBy('name_en');
+  const q = db('blocks').where('is_active', 1).orderBy('name_en').orderBy('id');
   if (req.valid.query.districtId) q.where('district_id', req.valid.query.districtId);
   ok(res, (await q).map((r) => geo(r, 'districtId', 'district_id')));
 });

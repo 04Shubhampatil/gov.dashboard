@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना १ — अंदाजपत्रक (annual budget). One line per year × fund × account head (मुख्य + उप लेखाशीर्ष,
  * or a new पोटखाते typed by the gram sevak), on the जमा or खर्च side, with the four amount columns of
@@ -36,7 +37,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.timestamp('deleted_at').nullable();
     t.index(['grampanchayat_id', 'financial_year_id', 'kind']);
   });

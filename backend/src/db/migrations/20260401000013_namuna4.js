@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना ४ — पंचायतीची मत्ता व दायित्वे. One statement per gram panchayat per financial year
  * (position at 31 March). Most lines are entered by the gram sevak; "कर" and "करेतर" receivables are
@@ -38,7 +39,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.unique(['grampanchayat_id', 'financial_year_id'], { indexName: 'uq_n4_gp_year' });
   });
 };

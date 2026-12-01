@@ -11,6 +11,7 @@ const { mustExist, periodLabel } = require('./gpMasters');
 const { computeProperty } = require('./n8.tax');
 const C = require('./constants');
 const PF = require('./propertyFilters');
+const { insertId, numSql } = require('../../db/dialect');
 
 /** मालमत्ता नोंदणी व कर आकारणी — the नमुना ८ register. */
 const router = Router({ mergeParams: true });
@@ -309,10 +310,10 @@ router.get('/options', allow(P, 'list'), async (req, res) => {
   const live = (table) => db(table).where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at');
   const master = (table) => db(table).whereNull('deleted_at').where('is_active', 1).orderBy('sort_order').orderBy('name');
   const [periods, wards, roads, persons, rr, milkatTypes, usages, exemptions, partTypes] = await Promise.all([
-    live('gp_periods').orderBy('from_date', 'desc').select('id', 'cause', 'from_date', 'to_date'),
+    live('gp_periods').orderBy('from_date', 'desc').orderBy('id').select('id', 'cause', 'from_date', 'to_date'),
     live('gp_wards').orderBy('ward_no').select('id', 'ward_no', 'name'),
-    live('gp_roads').orderBy('name').select('id', 'name'),
-    live('gp_persons').orderBy('name').select('id', 'name', 'mobile'),
+    live('gp_roads').orderBy('name').orderBy('id').select('id', 'name'),
+    live('gp_persons').orderBy('name').orderBy('id').select('id', 'name', 'mobile'),
     db('gp_rr_rates as x')
       .join('financial_years as f', 'f.id', 'x.financial_year_id')
       .join('m_readyreckoner_part_types as pt', 'pt.id', 'x.part_type_id')
@@ -363,7 +364,7 @@ router.get('/', allow(P, 'list'), validate({ query: listQuery }), async (req, re
       base: () => base(req.gp.id),
       select: SELECT,
       searchColumns: ['x.property_no', 'o.name', 'oc.name', 'x.city_survey_no', 'x.gat_no'],
-      sortMap: { id: 'x.id', propertyNo: db.raw('CAST(x.property_no AS UNSIGNED)'), ward: 'w.ward_no', owner: 'o.name', totalTax: 'x.total_tax', valuation: 'x.valuation', totalAreaSqft: 'x.total_area_sqft' },
+      sortMap: { id: 'x.id', propertyNo: db.raw(numSql(db, 'x.property_no')), ward: 'w.ward_no', owner: 'o.name', totalTax: 'x.total_tax', valuation: 'x.valuation', totalAreaSqft: 'x.total_area_sqft' },
       defaultSort: 'x.id',
       statusColumn: 'x.is_active',
       applyFilters: (qb) => {
@@ -391,13 +392,13 @@ router.post('/', allow(P, 'create'), validate({ body: saveSchema }), async (req,
   await checkRefs(req.gp.id, b);
   const calc = await computeProperty(req.gp, b);
   const newId = await db.transaction(async (trx) => {
-    const [pid] = await trx('properties').insert({
+    const pid = await insertId(trx('properties').insert({
       ...propertyCols(b, calc),
       property_key: `${req.gp.id}:${b.propertyNo}`,
       grampanchayat_id: req.gp.id,
       created_by: req.user.id,
       updated_by: req.user.id,
-    });
+    }));
     await trx('property_floors').insert(floorCols(pid, calc));
     return pid;
   });

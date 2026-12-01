@@ -9,6 +9,7 @@
  * record that can't be placed is left archive-only with a note saying why.
  */
 const db = require('../../config/db');
+const { insertId, likeOp } = require('../../db/dialect');
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : null; };
 const DRY = process.argv.includes('--dry');
@@ -60,7 +61,7 @@ async function master(ctx, table, name, extra = {}) {
   const n = String(name).trim().replace(/\s+/g, ' ');
   const hit = await ctx.trx(table).where('name_key', n).orWhere('name', n).first('id');
   if (hit) return hit.id;
-  const [id] = await ctx.trx(table).insert({ name: n, name_key: n, is_active: 1, created_at: NOW(), updated_at: NOW(), ...extra });
+  const id = await insertId(ctx.trx(table).insert({ name: n, name_key: n, is_active: 1, created_at: NOW(), updated_at: NOW(), ...extra }));
   ctx.log[`master:${table}`] = (ctx.log[`master:${table}`] || 0) + 1;
   return id;
 }
@@ -80,10 +81,10 @@ H.period = async (ctx) => {
       else if (/^FY\b/i.test(o.duration_cause)) { cause = 'namuna8'; note = `old cause text "${o.duration_cause}" (no cause code) imported as नमुना ८ कालावधी`; }
     }
     if (!cause || !date(o.duration_from) || !date(o.duration_to)) { await ctx.keep(r, 'no usable cause / dates'); continue; }
-    const [id] = await ctx.trx('gp_periods').insert(ctx.base({
+    const id = await insertId(ctx.trx('gp_periods').insert(ctx.base({
       cause, cause_text: str(o.duration_cause, 150), from_date: date(o.duration_from), to_date: date(o.duration_to), duration_text: str(o.total_duration, 60),
       is_active: active(o) ? 1 : 0, created_at: ts(o.created_at) || NOW(),
-    }));
+    })));
     await ctx.link(r, 'gp_periods', id, note);
   }
 };
@@ -97,10 +98,10 @@ H.water_rate = async (ctx) => {
     const periodId = await ctx.target('period', o.duration_row_id);
     if (!NAL[Number(o.nal_size)]) { await ctx.keep(r, `old नळ size code ${o.nal_size} has no label on the old site either; not imported`); continue; }
     if (!periodId) { await ctx.keep(r, `period ${o.duration_row_id} not imported`); continue; }
-    const [id] = await ctx.trx('gp_water_rates').insert(ctx.base({
+    const id = await insertId(ctx.trx('gp_water_rates').insert(ctx.base({
       period_id: periodId, water_type: TYPE[Number(o.water_taxtype)], nal_size: NAL[Number(o.nal_size)], min_rate: num(o.min_rate), rate: num(o.final_rate),
       resolution_no: str(o.tharav_no, 60), resolution_date: date(o.tharav_date), is_active: active(o) ? 1 : 0,
-    }));
+    })));
     await ctx.link(r, 'gp_water_rates', id, Number(o.max_rate) ? `old max rate ${o.max_rate} kept in the archive` : null);
   }
 };
@@ -109,7 +110,7 @@ H.ward = async (ctx) => {
   for (const r of await ctx.rows('ward')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('gp_wards').insert(ctx.base({ ward_no: String(o.ward_id), name: str(o.ward_name, 120), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('gp_wards').insert(ctx.base({ ward_no: String(o.ward_id), name: str(o.ward_name, 120), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'gp_wards', id);
   }
 };
@@ -118,7 +119,7 @@ H.road = async (ctx) => {
   for (const r of await ctx.rows('road')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('gp_roads').insert(ctx.base({ name: str(o.road_name, 150), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('gp_roads').insert(ctx.base({ name: str(o.road_name, 150), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'gp_roads', id, o.road_id && o.road_id !== '0' ? `old road no. ${o.road_id}` : null);
   }
 };
@@ -127,7 +128,7 @@ H.item = async (ctx) => {
   for (const r of await ctx.rows('item')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('gp_items').insert(ctx.base({ name: str(o.vastu_name, 150), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('gp_items').insert(ctx.base({ name: str(o.vastu_name, 150), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'gp_items', id);
   }
 };
@@ -136,7 +137,7 @@ H.supplier = async (ctx) => {
   for (const r of await ctx.rows('supplier')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('gp_suppliers').insert(ctx.base({ name: str(o.purvathadarache_nav, 150), address: str(o.address, 255), phone: str(o.telephone, 15), mobile: str(o.mobile_no, 10), email: str(o.email_id, 150), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('gp_suppliers').insert(ctx.base({ name: str(o.purvathadarache_nav, 150), address: str(o.address, 255), phone: str(o.telephone, 15), mobile: str(o.mobile_no, 10), email: str(o.email_id, 150), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'gp_suppliers', id);
   }
 };
@@ -145,10 +146,10 @@ H.bank = async (ctx) => {
   for (const r of await ctx.rows('bank')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('gp_banks').insert(ctx.base({
+    const id = await insertId(ctx.trx('gp_banks').insert(ctx.base({
       bank_name: str(o.bank_name, 150), branch: str(o.branch, 150), account_no: str(o.account_no, 30) || '-', ifsc: str(o.ifsc, 11),
       account_type: 'saving', fund_id: await ctx.fundId(o.yojana_id), is_active: active(o) ? 1 : 0,
-    }));
+    })));
     await ctx.link(r, 'gp_banks', id, 'old system has no account type: set to "saving"; address, date and balance kept in the archive');
   }
 };
@@ -159,10 +160,10 @@ H.cheque_book = async (ctx) => {
     const o = raw(r);
     const bankId = await ctx.target('bank', o.bank_account_id);
     if (!bankId) { await ctx.keep(r, `bank account ${o.bank_account_id} not imported`); continue; }
-    const [id] = await ctx.trx('gp_cheque_books').insert(ctx.base({
+    const id = await insertId(ctx.trx('gp_cheque_books').insert(ctx.base({
       fund_id: await ctx.fundId(o.fund_id), bank_id: bankId, book_no: str(o.cheque_book_no, 30), first_no: num(o.first_cheque_no), count: num(o.check_no), last_no: num(o.last_cheque_no),
       issued_date: date(o.date), is_active: active(o) ? 1 : 0,
-    }));
+    })));
     await ctx.link(r, 'gp_cheque_books', id);
   }
 };
@@ -174,10 +175,10 @@ H.person = async (ctx) => {
     const o = listRow(r);
     const mobile = ascii(o['मोबाईल क्रमांक']).replace(/\D/g, '');
     const aadhaar = ascii(o['आधार क्रमांक']).replace(/\D/g, '');
-    const [id] = await ctx.trx('gp_persons').insert(ctx.base({
+    const id = await insertId(ctx.trx('gp_persons').insert(ctx.base({
       name: str(o['व्यक्तीचे नाव'], 150), alias: str(o['टोपण नाव'], 150), mobile: mobile.length === 10 ? mobile : null, aadhaar: aadhaar.length === 12 ? aadhaar : null,
       email: str(o['ईमेल'], 150), gender: G[o['लिंग']] || null, spouse_name: str(o['वारसाचे नाव'], 150), relation: str(o['संबंध'], 60), is_active: 1,
-    }));
+    })));
     await ctx.link(r, 'gp_persons', id, 'from the old list row (the old site has no record view for persons)');
   }
 };
@@ -191,7 +192,7 @@ H.rr_rate = async (ctx) => {
     const fy = await ctx.fyFromOld(o.financial_year_id, o.financial_year);
     if (!land || !fy) { await ctx.keep(r, `unknown land type "${o.nondani_type}" or year`); continue; }
     const part = await master(ctx, 'm_readyreckoner_part_types', o.readyrecknerPartName, { sort_order: 100 + Number(o.redi_dept_subdept || 0) });
-    const [id] = await ctx.trx('gp_rr_rates').insert(ctx.base({ financial_year_id: fy, part_type_id: part, land_type: land, annual_rate: num(o.annual_value_rate), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('gp_rr_rates').insert(ctx.base({ financial_year_id: fy, part_type_id: part, land_type: land, annual_rate: num(o.annual_value_rate), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'gp_rr_rates', id);
   }
 };
@@ -205,10 +206,10 @@ H.opening_balance = async (ctx) => {
     const fy = await ctx.fyFromOld(o.financial_year_id, o.financial_year);
     const bankId = o.bank_name && o.bank_name !== '0' ? await ctx.target('bank', o.bank_name) : null;
     if (!kind || !fy) { await ctx.keep(r, 'unknown kind or year'); continue; }
-    const [id] = await ctx.trx('n7_opening_balances').insert(ctx.base({
+    const id = await insertId(ctx.trx('n7_opening_balances').insert(ctx.base({
       financial_year_id: fy, fund_id: await ctx.fundId(o.fund_name), kind, amount: num(o.balance_amount), bank_id: kind === 'bank' ? bankId : null,
       scheme_name: str(o.skim_name, 150), post_name: str(o.post_name, 150), post_branch: str(o.post_branch, 150), account_no: o.account_no && o.account_no !== '0' ? str(o.account_no, 30) : null, ifsc: str(o.IFSC_code, 11), is_active: active(o) ? 1 : 0,
-    }));
+    })));
     await ctx.link(r, 'n7_opening_balances', id);
   }
 };
@@ -241,7 +242,7 @@ H.collection_account = async (ctx) => {
     const tax = (await ctx.trx('m_tax_types').where('name', String(o.karName).trim()).first('id'))?.id;
     const acc = await headId(ctx, o.khate_id, o.khateName, 'jama');
     if (!tax || !acc) { await ctx.keep(r, `tax type "${o.karName}" not found`); continue; }
-    const [id] = await ctx.trx('n7_collection_accounts').insert(ctx.base({ tax_type_id: tax, account_id: acc, is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n7_collection_accounts').insert(ctx.base({ tax_type_id: tax, account_id: acc, is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n7_collection_accounts', id);
   }
 };
@@ -278,7 +279,7 @@ H.budget_line = async (ctx) => {
       const mk = await ctx.trx('m_mukhya_lekhashirsh').where('id', mukhyaId).first('transaction_type');
       if (mk?.transaction_type === 'jama') notes.push('old line is खर्च under a जमा मुख्य लेखाशीर्ष, kept as it was');
     }
-    const [id] = await ctx.trx('n1_budget_lines').insert(ctx.base({
+    const id = await insertId(ctx.trx('n1_budget_lines').insert(ctx.base({
       financial_year_id: fy, fund_id: fund, kind, mukhya_id: mukhyaId, up_id: upId,
       sub_account: str(o.potkhate_nav, 150) || str(d['नवीन खाते'], 150), account_head_no: str(o.account_head_no, 50),
       prev2_actual: a('गतपुर्व वर्षात मिळालेली प्रत्यक्ष रक्कम'), prev_actual: a('मागील वर्षी मिळालेली प्रत्यक्ष रक्कम'),
@@ -287,7 +288,7 @@ H.budget_line = async (ctx) => {
       meeting_date: date(o.grampanchayt_monthly_meeting_tharav_date), meeting_resolution_no: str(o.grampanchayt_monthly_meeting_tharav_no, 60), meeting_remark: str(o.comment, 255),
       sabha_date: date(o.grampanchayt_meeting_tharav_date), sabha_resolution_no: str(o.grampanchayt_meeting_tharav_no, 60), sabha_remark: str(o.comment_2, 255),
       is_active: active(o) ? 1 : 0, created_at: ts(o.created_at) || NOW(),
-    }));
+    })));
     await ctx.link(r, 'n1_budget_lines', id, notes.join('; ') || null);
   }
 };
@@ -298,7 +299,7 @@ async function bankFromLabel(ctx, label, fundId) {
   const tail = (s.match(/\*{4}(\d+)\)/) || [])[1];
   const name = s.replace(/\(\*{4}\d*\)/, '').trim();
   if (!tail) return null;
-  const q = ctx.trx('gp_banks').where('grampanchayat_id', ctx.gpId).where('account_no', 'like', `%${tail}`);
+  const q = ctx.trx('gp_banks').where('grampanchayat_id', ctx.gpId).where('account_no', likeOp(db), `%${tail}`);
   let rows = await q.select('id', 'bank_name', 'fund_id');
   if (name) { const byName = rows.filter((b) => b.bank_name.trim().toLowerCase() === name.toLowerCase()); if (byName.length) rows = byName; }
   if (rows.length > 1 && fundId) { const byFund = rows.filter((b) => b.fund_id === fundId); if (byFund.length) rows = byFund; }
@@ -312,10 +313,10 @@ H.receipt_book_issue = async (ctx) => {
     const issued = date(o.created_at);
     const fy = await ctx.fyForDate(issued);
     if (!fy) { await ctx.keep(r, 'no issue date to place it in a year'); continue; }
-    const [id] = await ctx.trx('gp_receipt_books').insert(ctx.base({
+    const id = await insertId(ctx.trx('gp_receipt_books').insert(ctx.base({
       namuna: String(o.namuna_flag) === '2' ? '10' : '7', financial_year_id: fy, book_no: String(o.book_binding_id), from_no: num(o.pavti_pasun), to_no: num(o.pavti_paryant),
       issued_date: issued, issued_to: str(o.name_of_given_person_name, 150), is_active: active(o) ? 1 : 0,
-    }));
+    })));
     await ctx.link(r, 'gp_receipt_books', id, `old नोंदणी क्र. ${o.pavtipustak_saman_nondani_no_view}; fund ${o.fundName || o.fund_id}`);
   }
 };
@@ -350,13 +351,13 @@ H.n7_receipt = async (ctx) => {
     const fund = await ctx.fundId(d['फ़ंडाचे नाव'] || o.fund_id);
     const acc = await headId(ctx, o.khate_id, d['खाते नाव'] || o.khateName, 'jama');
     const mode = MODE[str(d['वसूल प्रकार']) || ''] || (String(o.vasul_prakar) === '2' ? 'cheque' : 'cash');
-    const [id] = await ctx.trx('n7_receipts').insert(ctx.base({
+    const id = await insertId(ctx.trx('n7_receipts').insert(ctx.base({
       financial_year_id: (await ctx.fyFromOld(o.financial_year_id)) || (await ctx.fyForDate(when)), fund_id: fund, account_id: acc, book_id: bookId, receipt_no: no, receipt_date: when,
       jama_type: 'other', payer_name: str(o.jma_karnaryache_name, 150), amount, payment_mode: mode,
       bank_id: mode !== 'cash' && o.bank_id ? await ctx.target('bank', o.bank_id) : null, drawee_bank: mode !== 'cash' ? str(o.cheque_jma_bank_name || o.chequeBankName, 150) : null,
       cheque_no: mode !== 'cash' && o.cheque_no && o.cheque_no !== '0' ? str(o.cheque_no, 20) : null, cheque_date: mode !== 'cash' ? date(o.cheque_date) : null,
       ref1: str(o.neft_rtgs_ref1, 60), ref2: str(o.neft_rtgs_ref2, 60), created_at: ts(o.created_at) || NOW(),
-    }));
+    })));
     taken.set(k, String(o.id));
     await ctx.link(r, 'n7_receipts', id, String(o.jma_prakar) !== '0' && String(o.jma_prakar) !== '2' ? `old जमा प्रकार "${o.jma_prakar}"` : null);
   }
@@ -383,10 +384,10 @@ H.bank_deposit = async (ctx) => {
     const bank = await bankFromLabel(ctx, o['बॅंकेचे नाव'], fund);
     const when = date(o['दिनांक']);
     if (!bank || !when) { await ctx.keep(r, `bank "${o['बॅंकेचे नाव']}" not found`); continue; }
-    const [id] = await ctx.trx('n7_bank_entries').insert(ctx.base({
+    const id = await insertId(ctx.trx('n7_bank_entries').insert(ctx.base({
       fund_id: fund, bank_id: bank, entry_date: when, payer_name: str(o['भरणा-याचे नाव'], 150) || '-', ref_type: 'txn', ref_no: '-', direction: 'deposit', amount: num(o['जमा रक्कम']),
       remarks: str(o['शेरा'], 255), is_active: 1,
-    }));
+    })));
     await ctx.link(r, 'n7_bank_entries', id, 'old deposit has no reference number: ref no. "-"');
   }
 };
@@ -399,10 +400,10 @@ H.cheque_received = async (ctx) => {
     const when = date(o['चेक मिळालेली दिनांक']);
     const fund = await ctx.fundId(o['फंडाचे नाव']);
     const status = STATUS[str(o['चेक स्थिती']) || ''] || 'pending';
-    const [id] = await ctx.trx('n7_cheques').insert(ctx.base({
+    const id = await insertId(ctx.trx('n7_cheques').insert(ctx.base({
       kind: 'receipt', financial_year_id: await ctx.fyForDate(when), fund_id: fund, cheque_no: ascii(o['चेक क्रमांक']).trim(), cheque_date: when, received_date: when,
       drawee_bank: str(o['बँक नाव'], 150) || '-', amount: num(o['चेकची रक्कम']), deposit_bank_id: await bankFromLabel(ctx, o['चेक जमा केलेल्या बँकेचे नाव'], fund), status, is_active: 1,
-    }));
+    })));
     await ctx.link(r, 'n7_cheques', id, 'old record has no cheque date: received date used');
   }
 };
@@ -463,7 +464,7 @@ H.property = async (ctx) => {
     if (usageName !== String(o.malmattavapr || '').trim()) notes.push(`old use "${o.malmattavapr}" = "${usageName}"`);
     const formulas = [...new Set(fl.map((f) => f.formula).filter(Boolean))];
     if (formulas.length) notes.push(`old tax formula "${formulas.join(', ')}"`);
-    const [id] = await ctx.trx('properties').insert(ctx.base({
+    const id = await insertId(ctx.trx('properties').insert(ctx.base({
       period_id: period, ward_id: ward, road_id: road, property_no: String(o.malmatta_kramank), property_key: `${ctx.gpId}:${o.malmatta_kramank}`,
       city_survey_no: str(o.city_servey_no, 50), gat_no: str(o.gat_no, 50), has_toilet: String(o.shauchalay) === '1' ? 1 : 0, owner_id: owner, occupant_id: occupant,
       milkat_type_id: milkat, other_info: str(o.milkat_info_other, 255),
@@ -474,7 +475,7 @@ H.property = async (ctx) => {
       total_area_sqft: sum('area_sqft') || num(o.total_area), valuation: sum('valuation'), building_tax: building, open_land_tax: 0,
       light_tax: light, health_tax: health, water_tax: water, exemption_amount: 0, total_tax: Math.round((building + light + health + water) * 100) / 100,
       is_active: active(o) ? 1 : 0, created_at: ts(o.created_at) || NOW(),
-    }));
+    })));
     let i = 0;
     for (const f of fl) {
       const ft = (await ctx.trx('m_milkat_types').where('name', f.typeName).first('id'))?.id || milkat;
@@ -497,10 +498,10 @@ H.tax_demand = async (ctx) => {
     const prop = await ctx.trx('properties').where({ grampanchayat_id: ctx.gpId, property_no: ascii(o['मि नं.']).trim() }).first('id');
     if (!prop) { await ctx.keep(r, `property ${o['मि नं.']} not imported`); continue; }
     if (await ctx.trx('n9_demands').where({ property_id: prop.id, financial_year_id: fy }).first('id')) { await ctx.keep(r, 'a demand for this property and year already exists'); continue; }
-    const [id] = await ctx.trx('n9_demands').insert(ctx.base({
+    const id = await insertId(ctx.trx('n9_demands').insert(ctx.base({
       property_id: prop.id, financial_year_id: fy, building_current: num(o['इमारत कर']), health_current: num(o['आरोग्य कर']), light_current: num(o['दिवाबत्ती कर']), water_current: num(o['पाणीपट्टी कर']),
       open_land_current: num(o['पडसर/खुली जागा कर']), penalty_current: num(o['दंड रक्कम']), notice_fee: num(o['नोटीस फी']), discount: num(o['सूट रक्कम']), total: num(o['एकूण कर']),
-    }));
+    })));
     await ctx.link(r, 'n9_demands', id, 'old list carries no year: placed in 2026-27, the old site\'s current year');
   }
 };
@@ -509,7 +510,7 @@ H.n11_type = async (ctx) => {
   for (const r of await ctx.rows('n11_type')) {
     if (r.target_id) continue;
     const o = listRow(r);
-    const [id] = await ctx.trx('n11_types').insert(ctx.base({ type_no: ascii(o['कर नंबर']).trim(), name: str(o['कराचे नाव'], 150), is_active: 1 }));
+    const id = await insertId(ctx.trx('n11_types').insert(ctx.base({ type_no: ascii(o['कर नंबर']).trim(), name: str(o['कराचे नाव'], 150), is_active: 1 })));
     await ctx.link(r, 'n11_types', id);
   }
 };
@@ -518,7 +519,7 @@ H.n11_person = async (ctx) => {
   for (const r of await ctx.rows('n11_person')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('gp_persons').insert(ctx.base({ name: str(o.person_name, 150), alias: str(o.nick_name, 150), mobile: /^\d{10}$/.test(o.mobile_no) ? o.mobile_no : null, aadhaar: /^\d{12}$/.test(o.adhar_no) ? o.adhar_no : null, email: str(o.email, 150), gender: { 1: 'male', 2: 'female', 3: 'other' }[Number(o.gender)] || null, is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('gp_persons').insert(ctx.base({ name: str(o.person_name, 150), alias: str(o.nick_name, 150), mobile: /^\d{10}$/.test(o.mobile_no) ? o.mobile_no : null, aadhaar: /^\d{12}$/.test(o.adhar_no) ? o.adhar_no : null, email: str(o.email, 150), gender: { 1: 'male', 2: 'female', 3: 'other' }[Number(o.gender)] || null, is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'gp_persons', id, 'नमुना ११ नवीन नाव नोंदणी');
   }
 };
@@ -527,7 +528,7 @@ H.n13_post = async (ctx) => {
   for (const r of await ctx.rows('n13_post')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('n13_posts').insert(ctx.base({ post_no: num(o.hudda_number), name: str(o.hudyache_nav, 120), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n13_posts').insert(ctx.base({ post_no: num(o.hudda_number), name: str(o.hudyache_nav, 120), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n13_posts', id);
   }
 };
@@ -542,7 +543,7 @@ H.n13_employee = async (ctx) => {
     const taxName = str(d['खाते']);
     const tax = taxName ? await master(ctx, 'm_tax_types', taxName, { sort_order: 900 }) : null;
     if (!post || !date(o.ruju_date)) { await ctx.keep(r, `post ${o.hudaa_id} not imported or no joining date`); continue; }
-    const [id] = await ctx.trx('n13_employees').insert(ctx.base({ employee_no: num(o.sr_no), name: str(o.karmcharanche_nav, 150), address: str(o.address, 255) || '-', post_id: post, tax_type_id: tax, on_establishment: String(o.aakruti_band) === '1' ? 1 : 0, joining_date: date(o.ruju_date), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n13_employees').insert(ctx.base({ employee_no: num(o.sr_no), name: str(o.karmcharanche_nav, 150), address: str(o.address, 255) || '-', post_id: post, tax_type_id: tax, on_establishment: String(o.aakruti_band) === '1' ? 1 : 0, joining_date: date(o.ruju_date), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n13_employees', id);
   }
 };
@@ -553,7 +554,7 @@ H.n13_pay = async (ctx) => {
     const o = raw(r);
     const emp = await ctx.target('n13_employee', o.karmchyanche_id);
     if (!emp || !date(o.date)) { await ctx.keep(r, `employee ${o.karmchyanche_id} not imported`); continue; }
-    const [id] = await ctx.trx('n13_pay_scales').insert(ctx.base({ pay_no: num(o.sr_no), employee_id: emp, pay: num(o.vetan), remarks: str(o.comment, 255), effective_date: date(o.date), increment_period: str(o.vadhiv_vel_kal, 60), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n13_pay_scales').insert(ctx.base({ pay_no: num(o.sr_no), employee_id: emp, pay: num(o.vetan), remarks: str(o.comment, 255), effective_date: date(o.date), increment_period: str(o.vadhiv_vel_kal, 60), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n13_pay_scales', id);
   }
 };
@@ -574,7 +575,7 @@ H.n17_deposit = async (ctx) => {
     const when = date(o.anam_date);
     const fy = await ctx.fyForDate(when);
     if (!when || !fy) { await ctx.keep(r, 'no deposit date'); continue; }
-    const [id] = await ctx.trx('n17_deposits').insert(ctx.base({ sr_no: num(o.sr_no), financial_year_id: fy, deposit_date: when, name: str(o.name, 150), receipt_no: str(o.pavti_number, 40), kind: 'other', amount: num(o.amount), refund_date: date(o.date), refund_order: str(o.rakmecha_prtvyasathicha_aadesh, 120), refund_authority: str(o.prt_krnarya_pradhikaryache_nav, 150), refunded_amount: 0, remarks: str(o.comment, 255), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n17_deposits').insert(ctx.base({ sr_no: num(o.sr_no), financial_year_id: fy, deposit_date: when, name: str(o.name, 150), receipt_no: str(o.pavti_number, 40), kind: 'other', amount: num(o.amount), refund_date: date(o.date), refund_order: str(o.rakmecha_prtvyasathicha_aadesh, 120), refund_authority: str(o.prt_krnarya_pradhikaryache_nav, 150), refunded_amount: 0, remarks: str(o.comment, 255), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n17_deposits', id, 'old deposit kind not set: "इतर"; year from the deposit date (old year field was "' + o.finincial_yr_id + '")');
   }
 };
@@ -586,7 +587,7 @@ H.n17_advance = async (ctx) => {
     const when = date(o.date);
     const fy = await ctx.fyForDate(when);
     if (!when || !fy) { await ctx.keep(r, 'no date'); continue; }
-    const [id] = await ctx.trx('n17_advances').insert(ctx.base({ sr_no: num(o.sr_no), financial_year_id: fy, advance_date: when, person_name: str(o.person_name, 150), amount: num(o.amount), details: str(o.karjau_dilelya_rakmancha_tapshil, 255) || '-', recovery_mode: 'lump', recovered_amount: 0, is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n17_advances').insert(ctx.base({ sr_no: num(o.sr_no), financial_year_id: fy, advance_date: when, person_name: str(o.person_name, 150), amount: num(o.amount), details: str(o.karjau_dilelya_rakmancha_tapshil, 255) || '-', recovery_mode: 'lump', recovered_amount: 0, is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n17_advances', id, `old recovery mode not set (${o.vasul_prakar}): "एकरकमी"; year from the date (old year field was "${o.finincial_yr_id}")`);
   }
 };
@@ -601,7 +602,7 @@ H.n23_road = async (ctx) => {
     const road = roads.find((x) => String(raw(x).road_id) === String(o.rastyache_nav_id));
     if (!road?.target_id || !date(o.completed_date) || !SURFACE[Number(o.rasta_type)]) { await ctx.keep(r, 'no completion date / road on the old site; kept in the archive'); continue; }
     const len = num(o.length); const total = num(o.kharch);
-    const [id] = await ctx.trx('n23_roads').insert(ctx.base({ sr_no: num(o.sr_no), road_id: road.target_id, from_point: str(o.pasun, 150) || '-', to_point: str(o.prynt, 150) || '-', length_m: len, width_m: num(o.width), surface: SURFACE[Number(o.rasta_type)], completed_date: date(o.completed_date), cost_per_km: len ? Math.round((total * 1000 / len) * 100) / 100 : 0, total_cost: total, remarks: str(o.comment, 255), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n23_roads').insert(ctx.base({ sr_no: num(o.sr_no), road_id: road.target_id, from_point: str(o.pasun, 150) || '-', to_point: str(o.prynt, 150) || '-', length_m: len, width_m: num(o.width), surface: SURFACE[Number(o.rasta_type)], completed_date: date(o.completed_date), cost_per_km: len ? Math.round((total * 1000 / len) * 100) / 100 : 0, total_cost: total, remarks: str(o.comment, 255), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n23_roads', id, `old खर्च ${o.kharch} is the total; road no. ${o.rastyache_nav_id} = "${raw(road).road_name}"`);
   }
 };
@@ -610,7 +611,7 @@ H.n25_type = async (ctx) => {
   for (const r of await ctx.rows('n25_type')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('n25_types').insert(ctx.base({ type_no: num(o.id), name: str(o.guntavnukicha_tapshil, 120), is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n25_types').insert(ctx.base({ type_no: num(o.id), name: str(o.guntavnukicha_tapshil, 120), is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n25_types', id);
   }
 };
@@ -619,7 +620,7 @@ H.n33_type = async (ctx) => {
   for (const r of await ctx.rows('n33_type')) {
     if (r.target_id) continue;
     const o = raw(r);
-    const [id] = await ctx.trx('n33_types').insert(ctx.base({ name: str(o.tree_name, 120), kind: 'other', is_active: active(o) ? 1 : 0 }));
+    const id = await insertId(ctx.trx('n33_types').insert(ctx.base({ name: str(o.tree_name, 120), kind: 'other', is_active: active(o) ? 1 : 0 })));
     await ctx.link(r, 'n33_types', id, 'old tree type has no category: "इतर"');
   }
 };
@@ -636,7 +637,7 @@ H.n12_voucher = async (ctx) => {
     const item = await ctx.target('item', o.material_id);
     const cash = String(o.transaction_type) === '1';
     const p = (x) => num(x);
-    const [id] = await ctx.trx('n12_vouchers').insert(ctx.base({
+    const id = await insertId(ctx.trx('n12_vouchers').insert(ctx.base({
       financial_year_id: fy, fund_id: await ctx.fundId(o.fund_id), voucher_no: num(o.vauchar_id), expense_date: date(o.date), supplier_id: supplier, payee_name: str(d['कोणास अदा केले'], 150) || '-',
       account_id: acc, expense_type: 'other', purpose: str(o.reason_1 || o.reason, 255) || '-', resolution_no: o.tharav_number && o.tharav_number !== '0.00' ? str(o.tharav_number, 60) : null, resolution_date: date(o.tharav_date),
       budget_provision: p(o.andajptrak_tartud), previous_expense: p(o.previous_expenses), item_id: item, item_name: item ? (await ctx.trx('gp_items').where('id', item).first('name')).name : null,
@@ -646,7 +647,7 @@ H.n12_voucher = async (ctx) => {
       ded_labour_pct: p(o.rem_labour_sees_per), ded_labour: p(o.remove_amt_labor_cess), ded_insurance_pct: p(o.rem_vima_per), ded_insurance: p(o.remove_amt_insurance), ded_royalty: p(o.remove_amt_royality), ded_other: p(o.remove_amt_other),
       total_deductions: p(o.total), payable_amount: p(o.balance_due), paid_amount: p(o.amount_to_be_paid), payment_mode: cash ? 'cash' : 'cheque', bank_id: o.bank_id ? await ctx.target('bank', o.bank_id) : null,
       cheque_no: o.chk_no ? num(o.chk_no) : null, payment_date: date(o.transaction_date), ref1: str(o.neft_rtgs_ref_1, 60), ref2: str(o.neft_rtgs_ref_2, 60), issued_date: date(o.transaction_date),
-    }));
+    })));
     await ctx.link(r, 'n12_vouchers', id, `old expenditure type ${o.expenditure_type_1}; unit code ${o.unit}`);
   }
 };

@@ -9,6 +9,7 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId, textSql, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /**
  * नमुना १८ — किरकोळ रोकड वही / खर्च प्रमाणक.
@@ -75,7 +76,7 @@ router.get('/vouchers', allow(PERM, 'list'), validate({ query: listQuery }), asy
     {
       base: () => base(req.gp.id),
       select: SELECT,
-      searchColumns: ['x.paid_to', 'x.details', 'a.name', db.raw('CAST(x.voucher_no AS CHAR)')],
+      searchColumns: ['x.paid_to', 'x.details', 'a.name', db.raw(textSql(db, 'x.voucher_no'))],
       sortMap: { id: 'x.id', voucherNo: 'x.voucher_no', entryDate: 'x.entry_date', amount: 'x.amount', paidTo: 'x.paid_to' },
       defaultSort: 'x.voucher_no',
       statusColumn: db.raw('(x.deleted_at is null)'),
@@ -136,8 +137,9 @@ router.post('/vouchers', allow(PERM, 'create'), validate({ body: schema }), asyn
   const gpId = req.gp.id;
   await check(gpId, b);
   const id = await db.transaction(async (trx) => {
-    const last = await trx('n18_vouchers').where({ grampanchayat_id: gpId, financial_year_id: b.financialYearId, fund_id: b.fundId }).forUpdate().max('voucher_no as m').first();
-    const [newId] = await trx('n18_vouchers').insert({ grampanchayat_id: gpId, voucher_no: (last?.m || 0) + 1, ...cols(b), created_by: req.user.id, updated_by: req.user.id });
+    await serialLock(trx, `n18_vouchers:${gpId}`);
+    const last = await trx('n18_vouchers').where({ grampanchayat_id: gpId, financial_year_id: b.financialYearId, fund_id: b.fundId }).modify(forUpdateMysql).max('voucher_no as m').first();
+    const newId = await insertId(trx('n18_vouchers').insert({ grampanchayat_id: gpId, voucher_no: (last?.m || 0) + 1, ...cols(b), created_by: req.user.id, updated_by: req.user.id }));
     return newId;
   });
   res.status(201);

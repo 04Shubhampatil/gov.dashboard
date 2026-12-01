@@ -1,3 +1,4 @@
+const { insertId } = require('../dialect');
 /**
  * SAMPLE geography so the app is usable out of the box.
  * Division/district/block names are real; GP LGD codes are illustrative placeholders.
@@ -40,11 +41,11 @@ exports.seed = async (knex) => {
 
   let lgd = 900001;
   for (const [vEn, vMr, districts] of DATA) {
-    const [divisionId] = await knex('divisions').insert({ name_en: vEn, name_mr: vMr });
+    const divisionId = await insertId(knex('divisions').insert({ name_en: vEn, name_mr: vMr }));
     for (const [dEn, dMr, blocks] of districts) {
-      const [districtId] = await knex('districts').insert({ division_id: divisionId, name_en: dEn, name_mr: dMr });
+      const districtId = await insertId(knex('districts').insert({ division_id: divisionId, name_en: dEn, name_mr: dMr }));
       for (const [bEn, bMr, gps] of blocks) {
-        const [blockId] = await knex('blocks').insert({ district_id: districtId, name_en: bEn, name_mr: bMr });
+        const blockId = await insertId(knex('blocks').insert({ district_id: districtId, name_en: bEn, name_mr: bMr }));
         for (const [gEn, gMr] of gps) {
           const code = String(lgd++);
           await knex('grampanchayats').insert({ block_id: blockId, name_en: gEn, name_mr: gMr, lgd_code: code, lgd_key: code });

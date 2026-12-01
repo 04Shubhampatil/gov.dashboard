@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना १३ — कर्मचारी वर्गाची सूची व वेतन श्रेणी नोंद वही. Six village masters, as on the legacy panel:
  *   हुद्दा माहिती, कर्मचारी फंड, कर्मचारी माहिती, वेतनमान माहिती, कर्मचारी वर्गाची सूची (sanctioned posts)
@@ -10,7 +11,7 @@ const audit = (t, knex) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   t.timestamp('deleted_at').nullable();
 };
 const APPOINTMENT = ['full', 'part'];

@@ -6,12 +6,14 @@ const { authenticate } = require('../../middleware/auth');
 const { ok } = require('../../utils/response');
 const { passwordSchema } = require('../users/users.schemas');
 const svc = require('./auth.service');
+const { dbRateStore } = require('../../utils/dbRateStore');
 
 const router = Router();
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  store: dbRateStore('login'),
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: (_req, res) => res.status(429).json({ success: false, error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Try again later.' } }),

@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const env = require('../../config/env');
+const { insertId } = require('../dialect');
 
 /**
  * Dev-only: one test login per non-super role, so each role's view can be checked.
@@ -20,7 +21,7 @@ exports.seed = async (knex) => {
     const email = `${username}@example.com`;
     let user = await knex('users').where('username_key', username).first('id');
     if (!user) {
-      const [id] = await knex('users').insert({
+      const id = await insertId(knex('users').insert({
         role_id: role.id,
         username,
         username_key: username,
@@ -30,7 +31,7 @@ exports.seed = async (knex) => {
         full_name: `Test ${role.slug.replace(/-/g, ' ')}`,
         mobile: `90000000${String(i + 10)}`,
         gender: 'male',
-      });
+      }));
       user = { id };
     }
     if (gp) {

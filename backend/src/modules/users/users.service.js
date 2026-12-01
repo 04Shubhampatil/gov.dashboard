@@ -4,6 +4,7 @@ const ApiError = require('../../utils/ApiError');
 const { runList } = require('../../utils/list');
 const { bool, num, isoOrNull } = require('../../utils/helpers');
 const { ELECTED_ROLES, SUPER_ADMIN_SLUG, isAssignableRole } = require('../../config/modules');
+const { insertId, countIf } = require('../../db/dialect');
 
 /* ------------------------------------------------------------------ */
 /* Column mapping                                                      */
@@ -193,9 +194,9 @@ async function stats(q) {
     .clearSelect()
     .first(
       db.raw('COUNT(*) as total'),
-      db.raw('SUM(u.is_active = 1) as active'),
-      db.raw('SUM(u.is_active = 0) as inactive'),
-      db.raw('SUM(u.is_verified = 0) as pending'),
+      db.raw(`${countIf('u.is_active = 1')} as active`),
+      db.raw(`${countIf('u.is_active = 0')} as inactive`),
+      db.raw(`${countIf('u.is_verified = 0')} as pending`),
     );
   return { total: Number(r.total || 0), active: Number(r.active || 0), inactive: Number(r.inactive || 0), verificationPending: Number(r.pending || 0) };
 }
@@ -293,13 +294,13 @@ async function createUser(body, actorId, trxIn) {
   const run = async (trx) => {
     const b = await applyRules(trx, body);
     await assertUnique(trx, b);
-    const [id] = await trx('users').insert({
+    const id = await insertId(trx('users').insert({
       ...columnsFrom(b),
       password_hash: await bcrypt.hash(b.password, 10),
       must_change_password: !!b.mustChangePassword,
       created_by: actorId,
       updated_by: actorId,
-    });
+    }));
     await syncGps(trx, id, b.grampanchayatIds);
     return id;
   };

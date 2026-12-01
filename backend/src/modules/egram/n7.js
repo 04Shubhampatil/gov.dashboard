@@ -9,6 +9,7 @@ const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId, textSql } = require('../../db/dialect');
 
 /**
  * नमुना ७ — सामान्य पावती (general receipt): money received under a fund and account head
@@ -140,7 +141,7 @@ router.get('/receipts', allow(C.PERM.n7Receipt, 'list'), validate({ query: listQ
     {
       base: () => base(req.gp.id),
       select: SELECT,
-      searchColumns: ['r.payer_name', 'b.book_no', 'fd.name', 'ac.name', db.raw('CAST(r.receipt_no AS CHAR)')],
+      searchColumns: ['r.payer_name', 'b.book_no', 'fd.name', 'ac.name', db.raw(textSql(db, 'r.receipt_no'))],
       sortMap: { id: 'r.id', receiptNo: 'r.receipt_no', receiptDate: 'r.receipt_date', amount: 'r.amount', payerName: 'r.payer_name', fund: 'fd.name' },
       defaultSort: 'r.id',
       statusColumn: db.raw('(r.cancelled_at is null)'),
@@ -171,12 +172,12 @@ router.post('/receipts', allow(C.PERM.n7Receipt, 'create'), validate({ body: rec
     if (b.bankId && !(await trx('gp_banks').where({ id: b.bankId, grampanchayat_id: gpId }).whereNull('deleted_at').first('id'))) throw ApiError.validation([{ field: 'bankId', message: 'बँक सापडली नाही' }]);
     const cash = b.paymentMode === 'cash';
     const chq = b.paymentMode === 'cheque';
-    const [id] = await trx('n7_receipts').insert({
+    const id = await insertId(trx('n7_receipts').insert({
       grampanchayat_id: gpId, financial_year_id: book.financial_year_id, fund_id: b.fundId, account_id: b.accountId, book_id: book.id, receipt_no: b.receiptNo, receipt_date: b.receiptDate,
       jama_type: b.jamaType, payer_name: b.payerName, amount: b.amount, payment_mode: b.paymentMode,
       bank_id: cash ? null : b.bankId, drawee_bank: chq ? b.draweeBank : null, cheque_no: chq ? b.chequeNo : null, cheque_date: chq ? b.chequeDate : null,
       ref1: cash || chq ? null : b.ref1, ref2: cash || chq ? null : b.ref2, remarks: b.remarks, created_by: req.user.id, updated_by: req.user.id,
-    });
+    }));
     return id;
   });
   created(res, await getReceipt(gpId, newId), 'पावती तयार झाली');

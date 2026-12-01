@@ -7,6 +7,7 @@ const { ok, created } = require('../../utils/response');
 const { listQuerySchema, idParam, runList } = require('../../utils/list');
 const ApiError = require('../../utils/ApiError');
 const { bool } = require('../../utils/helpers');
+const { insertId } = require('../../db/dialect');
 
 const router = Router();
 const M = 'financial-year';
@@ -40,7 +41,7 @@ async function save(id, b) {
       await trx('financial_years').where('id', id).update(cols);
       return id;
     }
-    const [newId] = await trx('financial_years').insert(cols);
+    const newId = await insertId(trx('financial_years').insert(cols));
     return newId;
   });
 }

@@ -3,7 +3,7 @@ const multer = require('multer');
 const db = require('../../config/db');
 const env = require('../../config/env');
 const ApiError = require('../../utils/ApiError');
-const { UPLOAD_DIR } = require('../../config/uploads');
+const { uploadStorage } = require('../../config/uploads');
 
 /** Shared pieces of the mobile-app API (staff + citizen). */
 
@@ -11,10 +11,7 @@ const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/png': '.
 
 /** Up to 6 photos, 6 MB each, saved under a random name. */
 const photoUpload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOAD_DIR,
-    filename: (_req, file, cb) => cb(null, `m-${crypto.randomBytes(12).toString('hex')}${IMAGE_TYPES[file.mimetype] || '.jpg'}`),
-  }),
+  storage: uploadStorage((_req, file) => `m-${crypto.randomBytes(12).toString('hex')}${IMAGE_TYPES[file.mimetype] || '.jpg'}`),
   limits: { fileSize: 6 * 1024 * 1024, files: 6 },
   fileFilter: (_req, file, cb) =>
     IMAGE_TYPES[file.mimetype] ? cb(null, true) : cb(ApiError.badRequest('फोटो JPG / PNG / WebP असावा (Photo must be JPG, PNG or WebP)')),

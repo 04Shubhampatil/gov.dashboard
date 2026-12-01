@@ -9,6 +9,7 @@ const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId, textSql } = require('../../db/dialect');
 
 /**
  * नमुना ११ — किरकोळ मागणी: yearly demand per demandant (मागील बाकी + चालू रक्कम) and its collection.
@@ -140,7 +141,7 @@ const cols = (b) => ({ demandant_id: b.demandantId, financial_year_id: b.financi
 router.post('/demands', allow(PERM, 'create'), validate({ body: demandSchema }), async (req, res) => {
   const b = req.valid.body;
   await checkDemand(req.gp.id, b);
-  const [id] = await db('n11_demands').insert({ ...cols(b), grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id });
+  const id = await insertId(db('n11_demands').insert({ ...cols(b), grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
   created(res, await getDemand(req.gp.id, id), 'किरकोळ मागणी नोंदवली');
 });
 
@@ -272,7 +273,7 @@ router.get('/receipts', allow(PERM, 'list'), validate({ query: listQuerySchema.e
     {
       base: () => rBase(req.gp.id),
       select: R_SELECT,
-      searchColumns: ['p.name', 'm.demandant_no', 'b.book_no', db.raw('CAST(r.receipt_no AS CHAR)')],
+      searchColumns: ['p.name', 'm.demandant_no', 'b.book_no', db.raw(textSql(db, 'r.receipt_no'))],
       sortMap: { id: 'r.id', receiptNo: 'r.receipt_no', receiptDate: 'r.receipt_date', amount: 'r.amount', name: 'p.name' },
       defaultSort: 'r.id',
       statusColumn: db.raw('(r.cancelled_at is null)'),
@@ -313,12 +314,12 @@ router.post('/receipts', allow(PERM, 'create'), validate({ body: receiptSchema }
     if (amountP <= 0) throw ApiError.validation([{ field: 'amount', message: 'वसूल रक्कम ० पेक्षा जास्त असावी' }]);
     const cash = b.paymentMode === 'cash';
     const chq = b.paymentMode === 'cheque';
-    const [id] = await trx('n11_receipts').insert({
+    const id = await insertId(trx('n11_receipts').insert({
       grampanchayat_id: gpId, demand_id: d.id, financial_year_id: d.financial_year_id, book_id: book.id, receipt_no: b.receiptNo, receipt_date: b.receiptDate, fund_id: b.fundId,
       old_paid: b.oldPaid, current_paid: b.currentPaid, amount: R(amountP), payment_mode: b.paymentMode,
       bank_id: cash ? null : b.bankId, drawee_bank: chq ? b.draweeBank : null, cheque_no: chq ? b.chequeNo : null, cheque_date: chq ? b.chequeDate : null,
       ref1: cash || chq ? null : b.ref1, ref2: cash || chq ? null : b.ref2, created_by: req.user.id, updated_by: req.user.id,
-    });
+    }));
     return id;
   });
   created(res, await getReceipt(gpId, newId), 'पावती तयार झाली');

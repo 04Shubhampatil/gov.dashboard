@@ -7,6 +7,7 @@ const ApiError = require('../../utils/ApiError');
 const { permissionsForUser } = require('../roles/permissions.service');
 const { getSessionUser } = require('../users/users.service');
 const { portalOfRole } = require('../../config/modules');
+const { insertId } = require('../../db/dialect');
 
 const PORTAL_MSG = {
   admin: 'हे खाते ग्रामपंचायत पोर्टलचे आहे. ग्रामपंचायत लॉगिन पानावरून (/gp/login) लॉगिन करा.',
@@ -25,7 +26,7 @@ function signAccessToken(user, portal) {
 async function issueRefreshToken(trx, userId, ctx) {
   const token = crypto.randomBytes(48).toString('base64url');
   const expiresAt = new Date(Date.now() + env.jwt.refreshTtlDays * 864e5);
-  const [id] = await trx('refresh_tokens').insert({
+  const id = await insertId(trx('refresh_tokens').insert({
     user_id: userId,
     token_hash: sha256(token),
     device_name: ctx.deviceName?.slice(0, 100) || null,
@@ -33,7 +34,7 @@ async function issueRefreshToken(trx, userId, ctx) {
     user_agent: ctx.userAgent?.slice(0, 255) || null,
     ip: ctx.ip?.slice(0, 45) || null,
     expires_at: expiresAt,
-  });
+  }));
   return { token, id };
 }
 

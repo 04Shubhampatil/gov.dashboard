@@ -7,6 +7,7 @@ const { ok, created } = require('../../utils/response');
 const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/list');
 const ApiError = require('../../utils/ApiError');
 const { bool, num } = require('../../utils/helpers');
+const { insertId } = require('../../db/dialect');
 
 /** घसारा दर — depreciation by building age band and building type (मिळकत प्रकार). */
 const router = Router();
@@ -86,7 +87,7 @@ router.get('/:id', authorize(M, 'view'), validate({ params: idParam }), async (r
 
 router.post('/', authorize(M, 'create'), validate({ body }), async (req, res) => {
   await validateRow(req.valid.body);
-  const [id] = await db('depreciation_rates').insert(cols(req.valid.body));
+  const id = await insertId(db('depreciation_rates').insert(cols(req.valid.body)));
   created(res, await getDep(id));
 });
 

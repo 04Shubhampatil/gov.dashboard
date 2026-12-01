@@ -10,12 +10,16 @@ function errorHandler(err, req, res, _next) {
   let e = err;
 
   if (!(e instanceof ApiError)) {
-    if (e.code === 'ER_DUP_ENTRY') {
+    // MySQL codes (ER_*) and their PostgreSQL equivalents (23505 unique, 23503 foreign key, 22P02 bad number/date)
+    const pgFkInUse = e.code === '23503' && /still referenced/i.test(e.detail || '');
+    if (e.code === 'ER_DUP_ENTRY' || e.code === '23505') {
       e = ApiError.conflict('A record with the same value already exists');
-    } else if (e.code === 'ER_ROW_IS_REFERENCED_2' || e.code === 'ER_ROW_IS_REFERENCED') {
+    } else if (e.code === 'ER_ROW_IS_REFERENCED_2' || e.code === 'ER_ROW_IS_REFERENCED' || pgFkInUse) {
       e = ApiError.conflict('Record is in use and cannot be removed');
-    } else if (e.code === 'ER_NO_REFERENCED_ROW_2') {
+    } else if (e.code === 'ER_NO_REFERENCED_ROW_2' || e.code === '23503') {
       e = ApiError.validation([{ field: '_', message: 'Referenced record does not exist' }]);
+    } else if (e.code === '22P02' || e.code === '22007' || e.code === '22008') {
+      e = ApiError.validation([{ field: '_', message: 'Invalid value' }]);
     } else if (e.type === 'entity.parse.failed') {
       e = ApiError.badRequest('Malformed JSON body');
     } else if (e.type === 'entity.too.large') {

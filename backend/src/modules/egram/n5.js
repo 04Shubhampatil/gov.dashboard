@@ -8,6 +8,7 @@ const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { likeOp } = require('../../db/dialect');
 
 /**
  * नमुना ५ / ५ क — रोकड वही (cash book) and ताळमेळ पत्रक (bank reconciliation), computed from the
@@ -27,7 +28,7 @@ const ID = z.coerce.number().int().positive();
 
 /** Property-tax (न१०) and fund-less न११ receipts belong to the gram fund (ग्रामनिधी). */
 async function gramFundId() {
-  const f = (await db('m_fund_names').whereNull('deleted_at').where('name', 'like', '%ग्रामनिधी%').orderBy('id').first('id')) || (await db('m_fund_names').whereNull('deleted_at').orderBy('id').first('id'));
+  const f = (await db('m_fund_names').whereNull('deleted_at').where('name', likeOp(db), '%ग्रामनिधी%').orderBy('id').first('id')) || (await db('m_fund_names').whereNull('deleted_at').orderBy('id').first('id'));
   return f?.id ?? null;
 }
 

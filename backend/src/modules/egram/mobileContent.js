@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const { Router } = require('express');
 const { z } = require('zod');
 const db = require('../../config/db');
@@ -7,10 +5,11 @@ const ApiError = require('../../utils/ApiError');
 const { validate } = require('../../middleware/validate');
 const { ok, created } = require('../../utils/response');
 const { idParam } = require('../../utils/list');
-const { UPLOAD_DIR } = require('../../config/uploads');
+const { removeUpload } = require('../../config/uploads');
 const { allow } = require('./gpAccess');
 const S = require('../mobile/shared');
 const { toBanner, toPlace } = require('../mobile/content');
+const { insertId } = require('../../db/dialect');
 
 /**
  * ॲप बॅनर व पर्यटन स्थळे — home-screen banners and places to visit shown in the mobile app.
@@ -30,7 +29,7 @@ const flag = z.preprocess((v) => (v === 'true' || v === '1' || v === 1 ? true : 
 const sortOrder = z.preprocess(blank, z.coerce.number().int().min(0).max(9999).optional()).transform((v) => v ?? 0);
 
 const removeFile = (file) => {
-  if (file) fs.promises.unlink(path.join(UPLOAD_DIR, path.basename(file))).catch(() => {});
+  if (file) removeUpload(file);
 };
 
 const KINDS = {
@@ -103,7 +102,7 @@ for (const [kind, k] of Object.entries(KINDS)) {
     cleanup(async (req, res) => {
       if (!req.file) throw ApiError.validation([{ field: 'image', message: 'फोटो निवडा' }]);
       const b = req.valid.body;
-      const [id] = await db(k.table).insert({ ...k.cols(b), grampanchayat_id: req.gp.id, image_file: req.file.filename, is_active: b.isActive ?? true, created_by: req.user.id, updated_by: req.user.id });
+      const id = await insertId(db(k.table).insert({ ...k.cols(b), grampanchayat_id: req.gp.id, image_file: req.file.filename, is_active: b.isActive ?? true, created_by: req.user.id, updated_by: req.user.id }));
       created(res, k.map(await find(req.gp.id, id), req), k.msg.created);
     }),
   );

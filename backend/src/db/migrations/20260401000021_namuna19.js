@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना १९ — रोजंदारीवरील मजुरांची हजेरी व खर्च पावती.
  *   n19_workers     रोजंदारीवरील कर्मचारी (post = नमुना १३ हुद्दा)
@@ -13,7 +14,7 @@ const audit = (t, knex, soft = true) => {
   t.integer('created_by').unsigned().nullable();
   t.integer('updated_by').unsigned().nullable();
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
   if (soft) t.timestamp('deleted_at').nullable();
 };
 

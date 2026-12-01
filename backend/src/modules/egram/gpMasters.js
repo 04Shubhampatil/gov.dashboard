@@ -8,6 +8,7 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { bool, num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const C = require('./constants');
+const { insertId, textSql, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /* ------------------------------------------------------------------ */
 /* field helpers                                                       */
@@ -784,7 +785,7 @@ DEFS.push(
     body: z.object({ name: reqStr(120, 'हुद्दाचे नाव आवश्यक') }),
     cols: (b) => ({ name: b.name }),
     toApi: (r) => ({ id: r.id, postNo: r.post_no, name: r.name, ...audit(r) }),
-    search: ['x.name', db.raw('CAST(x.post_no AS CHAR)')],
+    search: ['x.name', db.raw(textSql(db, 'x.post_no'))],
     sort: { id: 'x.id', postNo: 'x.post_no', name: 'x.name' },
     defaultSort: 'x.post_no',
     unique: async (gpId, b, exclude) => {
@@ -842,7 +843,7 @@ DEFS.push(
     }),
     cols: (b) => ({ name: b.name, address: b.address, post_id: b.postId, tax_type_id: b.taxTypeId, on_establishment: b.onEstablishment === 'yes', joining_date: b.joiningDate }),
     toApi: (r) => ({ id: r.id, employeeNo: r.employee_no, name: r.name, address: r.address, postId: r.post_id, post: r.post_name, taxTypeId: r.tax_type_id, taxType: r.tax_name, onEstablishment: bool(r.on_establishment) ? 'yes' : 'no', joiningDate: r.joining_date, ...audit(r) }),
-    search: ['x.name', 'x.address', 'p.name', db.raw('CAST(x.employee_no AS CHAR)')],
+    search: ['x.name', 'x.address', 'p.name', db.raw(textSql(db, 'x.employee_no'))],
     sort: { id: 'x.id', employeeNo: 'x.employee_no', name: 'x.name', post: 'p.name', joiningDate: 'x.joining_date' },
     defaultSort: 'x.employee_no',
     check: async (gpId, b) => {
@@ -869,7 +870,7 @@ DEFS.push(
     }),
     cols: (b) => ({ employee_id: b.employeeId, pay: b.pay, remarks: b.remarks, effective_date: b.effectiveDate, increment_period: b.incrementPeriod }),
     toApi: (r) => ({ id: r.id, payNo: r.pay_no, employeeId: r.employee_id, employee: r.employee_name, pay: num(r.pay), remarks: r.remarks, effectiveDate: r.effective_date, incrementPeriod: r.increment_period, ...audit(r) }),
-    search: ['e.name', 'x.remarks', db.raw('CAST(x.pay_no AS CHAR)')],
+    search: ['e.name', 'x.remarks', db.raw(textSql(db, 'x.pay_no'))],
     sort: { id: 'x.id', payNo: 'x.pay_no', employee: 'e.name', pay: 'x.pay', effectiveDate: 'x.effective_date' },
     defaultSort: 'x.pay_no',
     check: async (gpId, b) => mustExist('n13_employees', gpId, b.employeeId, 'employeeId', 'कर्मचारी अस्तित्वात नाही'),
@@ -1005,7 +1006,7 @@ DEFS.push(
       id: r.id, srNo: r.sr_no, purchaseDate: r.purchase_date, financialYearId: r.financial_year_id, financialYear: r.f_label, itemId: r.item_id, item: r.item_name,
       bindingNo: r.binding_no, quantity: r.quantity, issued: Number(r.issued) || 0, balance: r.quantity - (Number(r.issued) || 0), remarks: r.remarks, ...audit(r),
     }),
-    search: ['it.name', 'x.binding_no', 'x.remarks', db.raw('CAST(x.sr_no AS CHAR)')],
+    search: ['it.name', 'x.binding_no', 'x.remarks', db.raw(textSql(db, 'x.sr_no'))],
     sort: { id: 'x.id', srNo: 'x.sr_no', purchaseDate: 'x.purchase_date', item: 'it.name' },
     defaultSort: 'x.sr_no',
     defaultOrder: 'desc',
@@ -1121,7 +1122,7 @@ DEFS.push(
         balanceValue: Math.round(num(r.rate) * 100 * (r.quantity - disposed)) / 100, remarks: r.remarks, ...audit(r),
       };
     },
-    search: ['it.name', 'x.dead_stock_no', 'x.remarks', db.raw('CAST(x.sr_no AS CHAR)')],
+    search: ['it.name', 'x.dead_stock_no', 'x.remarks', db.raw(textSql(db, 'x.sr_no'))],
     sort: { id: 'x.id', srNo: 'x.sr_no', purchaseDate: 'x.purchase_date', item: 'it.name', value: 'x.value' },
     defaultSort: 'x.sr_no',
     defaultOrder: 'desc',
@@ -2152,8 +2153,8 @@ DEFS.push(
 const money0 = z.preprocess(blank, z.coerce.number().gt(0, 'रक्कम ० पेक्षा जास्त हवी').max(9_999_999_999).multipleOf(0.01).optional()).transform((v) => v ?? null);
 const optDay = z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'दिनांक चुकीचा आहे').optional()).transform((v) => v ?? null);
 const INV_STATE = {
-  active: 'x.encash_date is null and x.maturity_date > curdate()',
-  matured: 'x.encash_date is null and x.maturity_date <= curdate()',
+  active: 'x.encash_date is null and x.maturity_date > CURRENT_DATE',
+  matured: 'x.encash_date is null and x.maturity_date <= CURRENT_DATE',
   encashed: 'x.encash_date is not null',
 };
 const invState = (r, today) => {
@@ -3022,7 +3023,7 @@ function masterRouter(def) {
 
   // Active rows for dropdowns. Any role that may list the property register may read them too.
   router.get('/options', allow([...def.perm, ...C.PERM.register], 'list'), async (req, res) => {
-    const rows = await base(req.gp.id).where('x.is_active', 1).orderBy(def.defaultSort, def.defaultOrder || 'asc').limit(2000).select(SELECT);
+    const rows = await base(req.gp.id).where('x.is_active', 1).orderBy(def.defaultSort, def.defaultOrder || 'asc').orderBy('x.id').limit(2000).select(SELECT);
     ok(res, rows.map(def.option));
   });
 
@@ -3038,10 +3039,11 @@ function masterRouter(def) {
     const newId = await db.transaction(async (trx) => {
       const extra = {};
       if (def.autoNo) {
-        const last = await trx(def.table).where('grampanchayat_id', req.gp.id).forUpdate().max(`${def.autoNo} as m`).first();
+        await serialLock(trx, `${def.table}:${req.gp.id}`);
+        const last = await trx(def.table).where('grampanchayat_id', req.gp.id).modify(forUpdateMysql).max(`${def.autoNo} as m`).first();
         extra[def.autoNo] = (last?.m || 0) + 1;
       }
-      const [rowId] = await trx(def.table).insert({ ...def.cols(b), ...extra, grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id });
+      const rowId = await insertId(trx(def.table).insert({ ...def.cols(b), ...extra, grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
       return rowId;
     });
     created(res, def.toApi(await getOne(req.gp.id, newId)));

@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { parse } = require('csv-parse');
 const db = require('../config/db');
+const { insertId } = require('../db/dialect');
 
 async function main() {
   const file = process.argv[2];
@@ -28,7 +29,7 @@ async function main() {
     let row = await db(table).where(where).first('id');
     if (!row) {
       const { __key, ...cols } = insert;
-      const [id] = await db(table).insert(cols);
+      const id = await insertId(db(table).insert(cols));
       row = { id };
     }
     cache[cacheKey].set(insert.__key, row.id);

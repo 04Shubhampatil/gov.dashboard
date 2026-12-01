@@ -11,6 +11,8 @@ const { GP_ROLES } = require('../../config/modules');
 const authSvc = require('../auth/auth.service');
 const { sha256, mobileOk, publicVillage, gpInfo, toGpInfo } = require('./shared');
 const content = require('./content');
+const { insertId } = require('../../db/dialect');
+const { dbRateStore } = require('../../utils/dbRateStore');
 
 /**
  * Public part of the mobile-app API (no token):
@@ -30,10 +32,12 @@ const CITIZEN_SESSION_DAYS = 90;
 const echoOtp = !env.isProd || process.env.OTP_DEV_ECHO === 'true';
 const STAFF_LOGIN_AS = GP_ROLES; // gram-sevak, sarpanch, deputy-sarpanch, member, operator
 
+let limiterNo = 0;
 const limiter = (limit, minutes) =>
   rateLimit({
     windowMs: minutes * 60 * 1000,
     limit,
+    store: dbRateStore(`otp${++limiterNo}`),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (_req, res) => res.status(429).json({ success: false, error: { code: 'RATE_LIMITED', message: 'खूप प्रयत्न झाले. थोड्या वेळाने पुन्हा प्रयत्न करा.' } }),
@@ -46,17 +50,17 @@ const mobile = z.string().trim().refine(mobileOk, 'मोबाइल नंब�
 /* location pickers                                                    */
 /* ------------------------------------------------------------------ */
 router.get('/geo/districts', async (_req, res) => {
-  const rows = await db('districts').where('is_active', 1).orderBy('name_en').select('id', 'name_en', 'name_mr');
+  const rows = await db('districts').where('is_active', 1).orderBy('name_en').orderBy('id').select('id', 'name_en', 'name_mr');
   ok(res, rows.map((r) => ({ id: r.id, nameEn: r.name_en, nameMr: r.name_mr })));
 });
 
 router.get('/geo/blocks', validate({ query: z.object({ districtId: id }) }), async (req, res) => {
-  const rows = await db('blocks').where({ district_id: req.valid.query.districtId, is_active: 1 }).orderBy('name_en').select('id', 'name_en', 'name_mr');
+  const rows = await db('blocks').where({ district_id: req.valid.query.districtId, is_active: 1 }).orderBy('name_en').orderBy('id').select('id', 'name_en', 'name_mr');
   ok(res, rows.map((r) => ({ id: r.id, nameEn: r.name_en, nameMr: r.name_mr })));
 });
 
 router.get('/geo/gps', validate({ query: z.object({ blockId: id }) }), async (req, res) => {
-  const rows = await db('grampanchayats').where({ block_id: req.valid.query.blockId, is_active: 1 }).whereNull('deleted_at').orderBy('name_en').select('id', 'name_en', 'name_mr', 'lgd_code');
+  const rows = await db('grampanchayats').where({ block_id: req.valid.query.blockId, is_active: 1 }).whereNull('deleted_at').orderBy('name_en').orderBy('id').select('id', 'name_en', 'name_mr', 'lgd_code');
   ok(res, rows.map((r) => ({ id: r.id, nameEn: r.name_en, nameMr: r.name_mr, lgdCode: r.lgd_code })));
 });
 
@@ -124,7 +128,7 @@ router.post('/otp/verify', limiter(20, 15), validate({ body: verifySchema }), as
     const out = await db.transaction(async (trx) => {
       let c = await trx('citizens').where({ grampanchayat_id: b.gpId, mobile: b.mobile }).first();
       if (!c) {
-        const [cid] = await trx('citizens').insert({ grampanchayat_id: b.gpId, mobile: b.mobile });
+        const cid = await insertId(trx('citizens').insert({ grampanchayat_id: b.gpId, mobile: b.mobile }));
         c = await trx('citizens').where('id', cid).first();
       }
       if (!c.is_active) throw ApiError.forbidden('हे खाते बंद केले आहे. ग्रामपंचायत कार्यालयाशी संपर्क करा.');

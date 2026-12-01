@@ -9,6 +9,7 @@ const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { insertId, textSql } = require('../../db/dialect');
 
 /**
  * नमुना १२ — आकस्मित खर्चाचे प्रमाणक. Amounts follow the legacy form:
@@ -264,9 +265,9 @@ router.get('/options', allow(C.PERM.n12Voucher, 'list'), validate({ query: z.obj
   const gpId = req.gp.id;
   const q = req.valid.query;
   const [suppliers, items, banks, chequeBooks] = await Promise.all([
-    db('gp_suppliers').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').orderBy('name').select('id', 'name', 'mobile'),
-    db('gp_items').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').orderBy('name').select('id', 'name'),
-    db('gp_banks').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').orderBy('bank_name').select('id', 'bank_name', 'account_no'),
+    db('gp_suppliers').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').orderBy('name').orderBy('id').select('id', 'name', 'mobile'),
+    db('gp_items').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').orderBy('name').orderBy('id').select('id', 'name'),
+    db('gp_banks').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').orderBy('bank_name').orderBy('id').select('id', 'bank_name', 'account_no'),
     db('gp_cheque_books').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').orderBy('book_no').select('id', 'book_no', 'bank_id', 'first_no', 'last_no'),
   ]);
   const nextNo = q.financialYearId && q.fundId ? await nextVoucherNo(gpId, q.financialYearId, q.fundId) : null;
@@ -320,7 +321,7 @@ router.get('/vouchers', allow(C.PERM.n12Voucher, 'list'), validate({ query: list
     {
       base: () => base(req.gp.id),
       select: SELECT,
-      searchColumns: ['v.payee_name', 'v.purpose', 'ac.name', db.raw('CAST(v.voucher_no AS CHAR)')],
+      searchColumns: ['v.payee_name', 'v.purpose', 'ac.name', db.raw(textSql(db, 'v.voucher_no'))],
       sortMap: { id: 'v.id', voucherNo: 'v.voucher_no', expenseDate: 'v.expense_date', payeeName: 'v.payee_name', billAmount: 'v.bill_amount', paidAmount: 'v.paid_amount' },
       defaultSort: 'v.id',
       statusColumn: db.raw('(v.cancelled_at is null)'),
@@ -354,7 +355,7 @@ router.post('/vouchers', allow(C.PERM.n12Voucher, 'create'), validate({ body: vo
       throw ApiError.conflict('Exists', [{ field: 'voucherNo', message: 'हा व्हा. क्र. या फंड / वर्षासाठी आधीच वापरला आहे' }]);
     }
     const c = compute(b);
-    const [newId] = await trx('n12_vouchers').insert({ ...cols(b, c, await payeeOf(b, trx)), grampanchayat_id: gpId, voucher_no: voucherNo, created_by: req.user.id, updated_by: req.user.id });
+    const newId = await insertId(trx('n12_vouchers').insert({ ...cols(b, c, await payeeOf(b, trx)), grampanchayat_id: gpId, voucher_no: voucherNo, created_by: req.user.id, updated_by: req.user.id }));
     return newId;
   });
   created(res, await getVoucher(gpId, id), 'प्रमाणक नोंदवले');

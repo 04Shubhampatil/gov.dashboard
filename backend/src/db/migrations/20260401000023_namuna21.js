@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना २१ — कर्मचारी पगार (व्हाऊचर). One salary voucher per नमुना १३ employee per month and fund:
  * earnings (basic, DA, HRA, other) − deductions (PF, professional tax, income tax, advance recovery, other) = net.
@@ -40,7 +41,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.index(['grampanchayat_id', 'financial_year_id', 'fund_id'], 'ix_n21_gp_fy_fund');
     t.index(['employee_id', 'month'], 'ix_n21_emp_month');
   });

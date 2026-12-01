@@ -8,6 +8,7 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const C = require('./constants');
+const { numSql } = require('../../db/dialect');
 
 /**
  * नमुना ९ — वार्षिक कर मागणी (annual tax demand) of each नमुना ८ property.
@@ -122,7 +123,7 @@ async function reportRows(gpId, q) {
       if (q.propertyId) qb.where('d.property_id', q.propertyId);
     })
     .orderBy('w.ward_no')
-    .orderByRaw('CAST(x.property_no AS UNSIGNED), x.property_no')
+    .orderByRaw(`${numSql(db, 'x.property_no')}, x.property_no`)
     .select(SELECT);
   const got = await collectedFor(rows.map((r) => r.id));
   return rows.map((r) => shapeDemand(r, got[r.id]));
@@ -209,7 +210,7 @@ router.get('/demands', allow(C.PERM.n9Demand, 'list'), validate({ query: listQue
       base: () => base(req.gp.id),
       select: SELECT,
       searchColumns: ['x.property_no', 'o.name', 'oc.name'],
-      sortMap: { id: 'd.id', propertyNo: db.raw('CAST(x.property_no AS UNSIGNED)'), owner: 'o.name', total: 'd.total', ward: 'w.ward_no' },
+      sortMap: { id: 'd.id', propertyNo: db.raw(numSql(db, 'x.property_no')), owner: 'o.name', total: 'd.total', ward: 'w.ward_no' },
       defaultSort: 'd.id',
       statusColumn: 'x.is_active',
       applyFilters: (qb) => {

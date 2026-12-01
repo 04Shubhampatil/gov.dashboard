@@ -1,4 +1,5 @@
 const env = require('../../config/env');
+const { insertId } = require('../dialect');
 
 /**
  * Dev-only: village masters for the gram panchayat the test users belong to, so the नमुना ८ form can
@@ -15,7 +16,7 @@ exports.seed = async (knex) => {
   if (await knex('gp_periods').where('grampanchayat_id', gpId).first('id')) return;
 
   const year = new Date().getFullYear();
-  const [periodId] = await knex('gp_periods').insert({ grampanchayat_id: gpId, cause: 'namuna8', from_date: `${year}-04-01`, to_date: `${year + 4}-03-31` });
+  const periodId = await insertId(knex('gp_periods').insert({ grampanchayat_id: gpId, cause: 'namuna8', from_date: `${year}-04-01`, to_date: `${year + 4}-03-31` }));
   await knex('gp_periods').insert({ grampanchayat_id: gpId, cause: 'panipatti', from_date: `${year}-04-01`, to_date: `${year + 4}-03-31` });
 
   await knex('gp_wards').insert([

@@ -9,6 +9,7 @@ const { bool, num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { collectedFor, getDemand, P, R, EXTRA } = require('./n9');
 const C = require('./constants');
+const { insertId, numSql, textSql } = require('../../db/dialect');
 
 /**
  * नमुना १० — कर व फी पावती (property-tax collection receipts).
@@ -127,7 +128,7 @@ router.get('/payable', allow(C.PERM.n10Collect, 'list'), validate({ query: z.obj
     .join('gp_persons as o', 'o.id', 'x.owner_id')
     .join('gp_wards as w', 'w.id', 'x.ward_id')
     .where({ 'd.grampanchayat_id': req.gp.id, 'd.financial_year_id': req.valid.query.financialYearId })
-    .orderByRaw('CAST(x.property_no AS UNSIGNED), x.property_no')
+    .orderByRaw(`${numSql(db, 'x.property_no')}, x.property_no`)
     .select('d.id', 'd.total', 'x.property_no', 'o.name as owner', 'w.ward_no');
   const got = await collectedFor(rows.map((r) => r.id));
   ok(
@@ -166,8 +167,8 @@ router.get('/receipts', allow(C.PERM.n10Register, 'list'), validate({
     {
       base: () => base(req.gp.id),
       select: SELECT,
-      searchColumns: ['x.property_no', 'r.payer_name', 'b.book_no', db.raw('CAST(r.receipt_no AS CHAR)')],
-      sortMap: { id: 'r.id', receiptNo: 'r.receipt_no', receiptDate: 'r.receipt_date', amount: 'r.amount', propertyNo: db.raw('CAST(x.property_no AS UNSIGNED)') },
+      searchColumns: ['x.property_no', 'r.payer_name', 'b.book_no', db.raw(textSql(db, 'r.receipt_no'))],
+      sortMap: { id: 'r.id', receiptNo: 'r.receipt_no', receiptDate: 'r.receipt_date', amount: 'r.amount', propertyNo: db.raw(numSql(db, 'x.property_no')) },
       defaultSort: 'r.id',
       statusColumn: db.raw('(r.cancelled_at is null)'),
       applyFilters: (qb) => {
@@ -235,7 +236,7 @@ router.post('/receipts', allow(C.PERM.n10Collect, 'create'), validate({ body: re
     const amountP = COLS.reduce((s, c) => s + P(row[c]), 0) - P(b.discount);
     if (amountP <= 0) throw ApiError.validation([{ field: 'amount', message: 'वसूल रक्कम ० पेक्षा जास्त असावी' }]);
 
-    const [id] = await trx('n10_receipts').insert({
+    const id = await insertId(trx('n10_receipts').insert({
       ...row,
       grampanchayat_id: gpId,
       demand_id: d.id,
@@ -256,7 +257,7 @@ router.post('/receipts', allow(C.PERM.n10Collect, 'create'), validate({ body: re
       ref2: b.paymentMode === 'cheque' || b.paymentMode === 'cash' ? null : b.ref2,
       created_by: req.user.id,
       updated_by: req.user.id,
-    });
+    }));
     return id;
   });
   created(res, await getReceipt(gpId, newId), 'पावती तयार झाली');

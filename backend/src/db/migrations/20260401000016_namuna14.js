@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना १४ — मुद्रांक हिशेब नोंदवही (stamp account register).
  *   n14_stamp_types  तिकिटांची नोंदणी — postage / revenue stamp kinds with their face value
@@ -16,7 +17,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.timestamp('deleted_at').nullable();
     t.index(['grampanchayat_id'], 'ix_n14_types_gp');
   });
@@ -38,7 +39,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.timestamp('deleted_at').nullable();
     t.index(['grampanchayat_id', 'financial_year_id'], 'ix_n14_entries_gp_fy');
   });

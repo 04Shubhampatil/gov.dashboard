@@ -9,7 +9,7 @@ const db = require('./config/db');
 const { authenticate, requirePortal } = require('./middleware/auth');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { ok } = require('./utils/response');
-const { UPLOAD_DIR } = require('./config/uploads');
+const { serveUploads } = require('./config/uploads');
 
 const app = express();
 
@@ -59,7 +59,7 @@ api.use(
     res.set('Cross-Origin-Resource-Policy', 'cross-origin');
     next();
   },
-  express.static(UPLOAD_DIR, { maxAge: '7d', index: false, dotfiles: 'deny' }),
+  serveUploads(express),
 );
 
 // Public

@@ -1,7 +1,8 @@
+const { updatedAtDefault } = require('../dialect');
 /** Financial years, construction rates and depreciation rates. */
 const timestamps = (t, knex) => {
   t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-  t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+  t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
 };
 
 exports.up = async (knex) => {

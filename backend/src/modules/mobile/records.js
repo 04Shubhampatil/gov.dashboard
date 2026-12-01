@@ -2,6 +2,7 @@ const { z } = require('zod');
 const db = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
 const { CERT_TYPES, GRIEVANCE_TYPES, labelOf, photosFor, num } = require('./shared');
+const { insertId, likeOp } = require('../../db/dialect');
 
 /** Certificate requests and grievances — read/write helpers shared by the staff and citizen APIs. */
 
@@ -100,7 +101,7 @@ async function createCert(gpId, b, { citizenId = null, userId = null } = {}) {
   if ((b.type === 'no_dues' || b.type === 'property') && !b.propertyId) {
     throw ApiError.validation([{ field: 'propertyId', message: 'मालमत्ता निवडा' }]);
   }
-  const [id] = await db('certificate_requests').insert({
+  const id = await insertId(db('certificate_requests').insert({
     grampanchayat_id: gpId,
     citizen_id: citizenId,
     type: b.type,
@@ -116,7 +117,7 @@ async function createCert(gpId, b, { citizenId = null, userId = null } = {}) {
     aadhaar: b.aadhaar,
     details: JSON.stringify(b.details || {}),
     created_by: userId,
-  });
+  }));
   return id;
 }
 
@@ -124,7 +125,7 @@ async function createCert(gpId, b, { citizenId = null, userId = null } = {}) {
 async function nextCertNo(trx, gpId, type) {
   const year = new Date().getFullYear();
   const prefix = `${type.toUpperCase().replace('_', '')}/${year}/`;
-  const last = await trx('certificate_requests').where({ grampanchayat_id: gpId }).where('certificate_no', 'like', `${prefix}%`).orderBy('id', 'desc').first('certificate_no');
+  const last = await trx('certificate_requests').where({ grampanchayat_id: gpId }).where('certificate_no', likeOp(db), `${prefix}%`).orderBy('id', 'desc').first('certificate_no');
   const n = last ? Number(String(last.certificate_no).split('/').pop()) + 1 : 1;
   return `${prefix}${String(n).padStart(4, '0')}`;
 }

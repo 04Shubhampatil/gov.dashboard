@@ -1,3 +1,4 @@
+const { updatedAtDefault } = require('../dialect');
 /**
  * नमुना ३२ — कर्ज रक्कम परतावा.
  *   n32_recoveries  dated recoveries of the कर्जाऊ रकमा (advances) kept in नमुना १७. The advance's own
@@ -19,7 +20,7 @@ exports.up = async (knex) => {
     t.integer('created_by').unsigned().nullable();
     t.integer('updated_by').unsigned().nullable();
     t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
-    t.timestamp('updated_at').notNullable().defaultTo(knex.raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));
+    t.timestamp('updated_at').notNullable().defaultTo(updatedAtDefault(knex));
     t.timestamp('deleted_at').nullable();
     t.index(['grampanchayat_id', 'advance_id'], 'ix_n32_rec_gp_adv');
   });

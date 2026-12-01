@@ -125,7 +125,7 @@ async function filterOptions(gpId) {
   const [fys, wards, roads, types, usages] = await Promise.all([
     db('financial_years').where('is_active', 1).orderBy('start_date', 'desc').select('id', 'label', 'is_current'),
     live('gp_wards').orderBy('ward_no').select('id', 'ward_no', 'name'),
-    live('gp_roads').orderBy('name').select('id', 'name'),
+    live('gp_roads').orderBy('name').orderBy('id').select('id', 'name'),
     master('m_milkat_types').select('id', 'name'),
     master('m_malmatta_wapar').select('id', 'name'),
   ]);
