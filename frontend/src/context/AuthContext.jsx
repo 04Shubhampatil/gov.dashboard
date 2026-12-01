@@ -15,6 +15,9 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [permissions, setPermissions] = useState({});
   const [loading, setLoading] = useState(true);
+  // Panel whose session check has finished. Until it equals `portal`, the page is still loading — otherwise
+  // the first render after moving from /login to /gp/... would see the login page's "no user" and bounce back.
+  const [doneFor, setDoneFor] = useState(null);
 
   const reset = useCallback(() => {
     setUser(null);
@@ -32,6 +35,7 @@ export function AuthProvider({ children }) {
     });
     if (!tokenStore.getAccess() && !tokenStore.getRefresh()) {
       setLoading(false);
+      setDoneFor(portal);
       return;
     }
     // Only a real 401 ends the session. Network errors / 5xx (API restarting, deploy, brief outage)
@@ -45,17 +49,20 @@ export function AuthProvider({ children }) {
         setUser(d.user);
         setPermissions(d.permissions || {});
         setLoading(false);
+      setDoneFor(portal);
       } catch (err) {
         if (cancelled) return;
         if (err?.response?.status === 401) {
           tokenStore.clear();
           reset();
           setLoading(false);
+      setDoneFor(portal);
         } else if (attempt < RETRY_DELAYS.length) {
           setTimeout(() => restore(attempt + 1), RETRY_DELAYS[attempt]);
         } else {
           reset(); // give up for now; tokens stay, so a reload restores the session once the API is back
           setLoading(false);
+      setDoneFor(portal);
         }
       }
     };
@@ -74,6 +81,7 @@ export function AuthProvider({ children }) {
     if (signedPortal === portal) {
       setUser(d.user);
       setPermissions(d.permissions || {});
+      setDoneFor(portal);
     }
     // other panel: its pages restore the session from the stored tokens after the redirect
     return { user: d.user, portal: signedPortal, home: homeOf(signedPortal) };
@@ -101,9 +109,10 @@ export function AuthProvider({ children }) {
     [user, permissions]
   );
 
+  const busy = loading || doneFor !== portal;
   const value = useMemo(
-    () => ({ user, permissions, loading, login, logout, can, setUser, portal, loginPath: loginPathOf(portal) }),
-    [user, permissions, loading, login, logout, can, portal]
+    () => ({ user, permissions, loading: busy, login, logout, can, setUser, portal, loginPath: loginPathOf(portal) }),
+    [user, permissions, busy, login, logout, can, portal]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
