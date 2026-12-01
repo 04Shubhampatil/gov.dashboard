@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, Info, Loader2, Lock, LogIn, Sprout, User, Users, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { hasSession, homeOf, portalOfPath } from '../api/tokenStore';
 import { apiError } from '../api/client';
 import logoSrc from '../assets/logo.png';
 import emblemSrc from '../assets/emblem.png';
@@ -41,15 +42,17 @@ const inputCls = (error) =>
     error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15' : 'border-eg-border hover:border-slate-300 focus:border-eg-primary focus:ring-eg-primary/15'
   );
 
-/** Text of each portal's login page (/login = admin panel, /gp/login = gram panchayat panel). */
-const PORTAL_TEXT = {
-  admin: { badge: 'प्रशासन पॅनेल', title: 'प्रशासन लॉगिन', subtitle: 'सुपर ॲडमिन व प्रशासकांसाठी', home: '/dashboard', tagline: 'ग्रामपंचायत सॉफ्टवेअर — प्रशासन' },
-  gp: { badge: 'ग्रामपंचायत पॅनेल', title: 'ग्रामपंचायत लॉगिन', subtitle: 'ग्रामसेवक, सरपंच, उपसरपंच, सदस्य व ऑपरेटरसाठी', home: '/gp/dashboard', tagline: 'ग्रामपंचायत सॉफ्टवेअर' },
+/** One login page for everyone; after signing in each account goes to its own panel. */
+const TEXT = {
+  badge: 'आपले सरकार — ई-ग्राम',
+  title: 'लॉगिन',
+  subtitle: 'प्रशासन, ग्रामसेवक, सरपंच, उपसरपंच, सदस्य व ऑपरेटरसाठी',
+  tagline: 'ग्रामपंचायत सॉफ्टवेअर',
 };
 
 export default function LoginPage() {
-  const { user, login, portal } = useAuth();
-  const text = PORTAL_TEXT[portal] || PORTAL_TEXT.admin;
+  const { user, login } = useAuth();
+  const text = TEXT;
   const navigate = useNavigate();
   const location = useLocation();
   const [values, setValues] = useState({ login: '', password: '' });
@@ -58,7 +61,10 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
 
-  if (user) return <Navigate to={text.home} replace />;
+  // already signed in (to either panel): straight to that dashboard
+  if (user) return <Navigate to={homeOf('admin')} replace />;
+  // (not when a page just sent us here: that session could not be restored, so show the form)
+  if (hasSession('gp') && !location.state?.from) return <Navigate to={homeOf('gp')} replace />;
 
   const set = (k) => (e) => {
     setValues((v) => ({ ...v, [k]: e.target.value }));
@@ -75,8 +81,10 @@ export default function LoginPage() {
     if (Object.keys(errs).length) return;
     setBusy(true);
     try {
-      await login(values.login.trim(), values.password);
-      navigate(location.state?.from || text.home, { replace: true });
+      const r = await login(values.login.trim(), values.password);
+      // back to the page that asked for the login, if it belongs to this account's panel
+      const from = location.state?.from;
+      navigate(from && portalOfPath(from) === r.portal ? from : r.home, { replace: true });
     } catch (err) {
       const ae = apiError(err);
       setFormError(
@@ -136,7 +144,7 @@ export default function LoginPage() {
           </div>
 
           <div className="mt-6 text-center lg:mt-8">
-            <span className={portal === 'gp' ? 'inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200' : 'inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-200'}>
+            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
               {text.badge}
             </span>
             <h2 className="mt-3 text-2xl font-semibold text-eg-text">{text.title}</h2>

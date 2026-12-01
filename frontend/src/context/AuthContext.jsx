@@ -1,14 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../api/auth';
 import { useLocation } from 'react-router-dom';
-import { loginPathOf, portalOfPath, tokenStore } from '../api/tokenStore';
+import { homeOf, loginPathOf, portalOfPath, tokenStore } from '../api/tokenStore';
 import { setAuthFailureHandler } from '../api/client';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   // Which panel this page belongs to: /gp/... = gram panchayat panel, everything else = admin panel.
-  // Each panel has its own login and session.
+  // Each panel keeps its own session; both sign in on /login.
   const { pathname } = useLocation();
   const portal = portalOfPath(pathname);
   tokenStore.setPortal(portal);
@@ -65,12 +65,18 @@ export function AuthProvider({ children }) {
     };
   }, [reset, portal]);
 
+  /** Signs in on the single login page; the server picks the panel from the role. Returns { user, portal, home }. */
   const login = useCallback(async (loginId, password) => {
-    const d = await authApi.login(loginId, password, portal);
+    const d = await authApi.login(loginId, password);
+    const signedPortal = d.portal === 'gp' ? 'gp' : 'admin';
+    tokenStore.setPortal(signedPortal);
     tokenStore.set(d.tokens);
-    setUser(d.user);
-    setPermissions(d.permissions || {});
-    return d.user;
+    if (signedPortal === portal) {
+      setUser(d.user);
+      setPermissions(d.permissions || {});
+    }
+    // other panel: its pages restore the session from the stored tokens after the redirect
+    return { user: d.user, portal: signedPortal, home: homeOf(signedPortal) };
   }, [portal]);
 
   const logout = useCallback(async () => {

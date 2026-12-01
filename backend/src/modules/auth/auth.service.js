@@ -10,7 +10,7 @@ const { portalOfRole } = require('../../config/modules');
 const { insertId } = require('../../db/dialect');
 
 const PORTAL_MSG = {
-  admin: 'हे खाते ग्रामपंचायत पोर्टलचे आहे. ग्रामपंचायत लॉगिन पानावरून (/gp/login) लॉगिन करा.',
+  admin: 'हे खाते ग्रामपंचायत पोर्टलचे आहे. प्रशासन पॅनेलवर लॉगिन करता येणार नाही.',
   gp: 'हे खाते प्रशासन (Admin) पॅनेलचे आहे. ग्रामपंचायत पोर्टलवर लॉगिन करता येणार नाही.',
 };
 
@@ -51,7 +51,8 @@ async function sessionPayload(userId, portal = 'admin') {
   return { user, permissions, portal };
 }
 
-async function login({ login: identifier, password, deviceName, portal = 'admin' }, ctx) {
+/** `portal` omitted (the website's single login page): the account's own panel is used. Named (mobile app): must match. */
+async function login({ login: identifier, password, deviceName, portal: asked }, ctx) {
   const candidates = await db('users as u')
     .join('roles as r', 'r.id', 'u.role_id')
     .whereNull('u.deleted_at')
@@ -69,7 +70,8 @@ async function login({ login: identifier, password, deviceName, portal = 'admin'
 
   // Each account belongs to one portal: admin panel or gram panchayat panel.
   const role = await db('roles').where('id', user.role_id).first('slug');
-  if (portalOfRole(role?.slug) !== portal) throw new ApiError(403, 'WRONG_PORTAL', PORTAL_MSG[portal]);
+  const portal = portalOfRole(role?.slug);
+  if (asked && asked !== portal) throw new ApiError(403, 'WRONG_PORTAL', PORTAL_MSG[asked]);
 
   const { tokens } = await db.transaction(async (trx) => {
     await trx('users').where('id', user.id).update({ last_login_at: new Date() });

@@ -1,7 +1,8 @@
 import client, { unwrap } from './client';
 
 export const authApi = {
-  login: (login, password, portal = 'admin') => client.post('/auth/login', { login, password, portal, deviceName: 'web' }).then(unwrap),
+  // no portal: the server signs the account in to its own panel (admin or gram panchayat) and says which
+  login: (login, password) => client.post('/auth/login', { login, password, deviceName: 'web' }).then(unwrap),
   me: () => client.get('/auth/me').then(unwrap),
   logout: (refreshToken) => client.post('/auth/logout', { refreshToken }).then(unwrap),
   changePassword: (currentPassword, newPassword) =>

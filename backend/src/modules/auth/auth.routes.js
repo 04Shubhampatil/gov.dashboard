@@ -24,7 +24,7 @@ const ctxOf = (req) => ({ ip: req.ip, userAgent: req.get('user-agent') });
 router.post(
   '/login',
   loginLimiter,
-  validate({ body: z.object({ login: z.string().trim().min(1).max(150), password: z.string().min(1).max(128), deviceName: z.string().max(100).optional(), portal: z.enum(['admin', 'gp']).default('admin') }) }),
+  validate({ body: z.object({ login: z.string().trim().min(1).max(150), password: z.string().min(1).max(128), deviceName: z.string().max(100).optional(), portal: z.enum(['admin', 'gp']).optional() }) }),
   async (req, res) => ok(res, await svc.login(req.valid.body, ctxOf(req)), undefined, 'Logged in'),
 );
 

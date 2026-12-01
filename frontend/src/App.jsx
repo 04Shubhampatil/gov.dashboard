@@ -76,7 +76,7 @@ function RequireAuth({ children }) {
       </div>
     );
   }
-  // each panel sends to its own login page (/login or /gp/login)
+  // both panels sign in on /login
   if (!user) return <Navigate to={loginPath} replace state={{ from: location.pathname + location.search }} />;
   return children;
 }
@@ -116,9 +116,9 @@ function AdminDashboard() {
 export default function App() {
   return (
     <Routes>
-      {/* two separate panels, each with its own login page and session */}
+      {/* one login page for everyone; the role decides the panel (admin or gram panchayat), each with its own session */}
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/gp/login" element={<LoginPage />} />
+      <Route path="/gp/login" element={<Navigate to="/login" replace />} />
       <Route
         element={
           <RequireAuth>
@@ -137,7 +137,7 @@ export default function App() {
         <Route path="/masters/depreciation-rate" element={<Guard module="depreciation-rate"><DepreciationRatePage /></Guard>} />
         <Route path="/masters/:key" element={<MasterRoute />} />
 
-        {/* gram panchayat (e-Gram) panel — only reachable with a /gp/login session */}
+        {/* gram panchayat (e-Gram) panel — only reachable with a gram panchayat session */}
         <Route path="/gp" element={<Navigate to="/gp/dashboard" replace />} />
         <Route path="/gp/dashboard" element={<GpDashboardPage />} />
         <Route path="/gp/profile" element={<ProfilePage />} />
