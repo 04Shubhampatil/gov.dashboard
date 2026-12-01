@@ -9,9 +9,17 @@ const path = require('path');
  *  - Vercel (BLOB_READ_WRITE_TOKEN set): files go to Vercel Blob under "uploads/<name>" and /uploads/<name>
  *    redirects there. Vercel's own disk is temporary, so it is never used for uploads.
  */
-const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '../../uploads'));
 const BLOB = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
-if (!BLOB) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+// On Vercel without a Blob store only /tmp is writable (and temporary): uploads work but do not last.
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || (process.env.VERCEL ? '/tmp/uploads' : path.join(__dirname, '../../uploads')));
+if (!BLOB) {
+  try {
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  } catch (e) {
+    console.error(`uploads folder ${UPLOAD_DIR} not available: ${e.message}`);
+  }
+}
+if (process.env.VERCEL && !BLOB) console.warn('BLOB_READ_WRITE_TOKEN is not set: uploaded photos are kept in /tmp and will be lost. Connect a Vercel Blob store.');
 
 /** Public base URL of the Blob store, from BLOB_PUBLIC_BASE or the store id inside the token. */
 function blobBase() {
