@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Printer, Search } from 'lucide-react';
 import { useGp, gpPath } from '../../context/GpContext';
 import { egramApi } from '../../api/egram';
 import PageHeader from '../../components/layout/PageHeader';
 import RequireGp from '../../components/egram/RequireGp';
 import { Button, Card, EmptyState, FormField, Select, Skeleton, Tabs } from '../../components/ui';
-import { exportExcel, printTable } from '../../utils/excel';
+import { exportExcel } from '../../utils/excel';
+import { printNamuna8 } from '../../utils/n8Print';
 import { showApiError } from '../../utils/notify';
 import { rupee } from './PropertiesPage';
 
@@ -24,52 +25,58 @@ function Screen() {
   const [opts, setOpts] = useState({ periods: [], wards: [], roads: [] });
   const [f, setF] = useState({ periodId: '', wardId: '', roadId: '' });
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const reqId = useRef(0);
 
   useEffect(() => {
     egramApi
       .properties(gp.id)
       .options()
-      .then((o) => {
-        setOpts(o);
-        const n8 = o.periods.find((p) => p.cause === 'namuna8');
-        if (n8) setF((x) => ({ ...x, periodId: String(n8.value) }));
-      })
+      .then(setOpts)
       .catch(showApiError);
   }, [gp.id]);
 
-  const run = async () => {
+  // The whole village is shown at once; every filter change loads the list again (only the latest answer is used).
+  const wardId = mode === 'ward' ? f.wardId : '';
+  const roadId = mode === 'road' ? f.roadId : '';
+  const run = useCallback(async () => {
+    const my = ++reqId.current;
     setLoading(true);
     try {
-      const params = { periodId: f.periodId || undefined, wardId: mode === 'ward' ? f.wardId || undefined : undefined, roadId: mode === 'road' ? f.roadId || undefined : undefined };
-      setData(await egramApi.assessmentRegister(gp.id, params));
+      const d = await egramApi.assessmentRegister(gp.id, { periodId: f.periodId || undefined, wardId: wardId || undefined, roadId: roadId || undefined });
+      if (my === reqId.current) setData(d);
     } catch (err) {
+      if (my !== reqId.current) return;
+      setData(null);
       showApiError(err);
     } finally {
-      setLoading(false);
+      if (my === reqId.current) setLoading(false);
     }
-  };
+  }, [gp.id, f.periodId, wardId, roadId]);
+  useEffect(() => {
+    run();
+  }, [run]);
 
-  const title = useMemo(() => {
-    const extra = mode === 'ward' ? opts.wards.find((w) => String(w.value) === f.wardId)?.label : mode === 'road' ? opts.roads.find((r) => String(r.value) === f.roadId)?.label : null;
-    return `नमुना ८ असेसमेंट रजिस्टर — ${gpPath(gp)}${extra ? ` — ${extra}` : ''}`;
-  }, [gp, mode, f, opts]);
+  const extra = useMemo(
+    () => (mode === 'ward' ? opts.wards.find((w) => String(w.value) === f.wardId)?.label : mode === 'road' ? opts.roads.find((r) => String(r.value) === f.roadId)?.label : null),
+    [mode, f, opts],
+  );
+  const title = `नमुना ८ असेसमेंट रजिस्टर — ${gpPath(gp)}${extra ? ` — ${extra}` : ''}`;
 
   const totalsRow = data && ['', '', '', '', 'एकूण', '', '', data.totals.areaSqft, data.totals.valuation, '', data.totals.buildingTax, data.totals.openLandTax, data.totals.lightTax, data.totals.healthTax, data.totals.waterTax, data.totals.exemption, data.totals.totalTax, ''];
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v ? String(v) : '' }));
-  const needPick = (mode === 'ward' && !f.wardId) || (mode === 'road' && !f.roadId);
 
   return (
     <>
       <PageHeader
         title="असेसमेंट रजिस्टर"
         subtitle="नमुना क्रमांक ८ — मालमत्ता कर आकारणी"
-        description="वैयक्तिक मालमत्तेचा तपशील 'नमुना क्रमांक ८' यादीत पाहता येतो"
+        description='एका मालमत्तेचा उतारा "असेसमेंट रजिस्टर (वैयक्तिक)" मध्ये काढता येतो'
         actions={
           data?.rows?.length > 0 && (
             <>
               <Button variant="secondary" icon={FileSpreadsheet} onClick={() => exportExcel('असेसमेंट रजिस्टर', HEADERS, [...data.rows.map(toCells), totalsRow])}>Excel</Button>
-              <Button variant="secondary" icon={Printer} onClick={() => { try { printTable(title, HEADERS, [...data.rows.map(toCells), totalsRow]); } catch (e) { showApiError(e); } }}>प्रिंट / PDF</Button>
+              <Button variant="secondary" icon={Printer} onClick={() => { try { printNamuna8(title, data, extra); } catch (e) { showApiError(e); } }}>प्रिंट / PDF</Button>
             </>
           )
         }
@@ -82,16 +89,16 @@ function Screen() {
             <Select id="ar-period" options={opts.periods} value={f.periodId} onChange={set('periodId')} placeholder="सर्व कालावधी" />
           </FormField>
           {mode === 'ward' && (
-            <FormField id="ar-ward" label="वॉर्ड क्रं." required>
-              <Select id="ar-ward" options={opts.wards} value={f.wardId} onChange={set('wardId')} />
+            <FormField id="ar-ward" label="वॉर्ड क्रं.">
+              <Select id="ar-ward" options={opts.wards} value={f.wardId} onChange={set('wardId')} placeholder="सर्व वॉर्ड" />
             </FormField>
           )}
           {mode === 'road' && (
-            <FormField id="ar-road" label="रस्त्याचे नाव" required>
-              <Select id="ar-road" options={opts.roads} value={f.roadId} onChange={set('roadId')} />
+            <FormField id="ar-road" label="रस्त्याचे नाव">
+              <Select id="ar-road" options={opts.roads} value={f.roadId} onChange={set('roadId')} placeholder="सर्व रस्ते" />
             </FormField>
           )}
-          <Button icon={Search} onClick={run} loading={loading} disabled={needPick} className="w-full sm:w-auto">
+          <Button icon={Search} onClick={run} loading={loading} className="w-full sm:w-auto">
             रिपोर्ट
           </Button>
         </div>
@@ -100,11 +107,11 @@ function Screen() {
       {loading && !data ? (
         <Skeleton className="h-64 w-full" />
       ) : !data ? (
-        <EmptyState icon={Search} title="अहवाल प्रकार व कालावधी निवडून 'रिपोर्ट' दाबा" description="संपूर्ण, वॉर्डनुसार किंवा रस्त्यानुसार नमुना ८ रजिस्टर" />
+        <EmptyState icon={Search} title="माहिती मिळाली नाही" description="'रिपोर्ट' दाबून पुन्हा प्रयत्न करा." />
       ) : data.rows.length === 0 ? (
         <EmptyState title="या निवडीसाठी एकही मालमत्ता नाही" description="वेगळा कालावधी / वॉर्ड / रस्ता निवडून पहा." />
       ) : (
-        <Card className="overflow-hidden">
+        <Card className={`overflow-hidden ${loading ? 'opacity-60' : ''}`}>
           <div className="border-b border-slate-200 px-5 py-3 text-sm text-slate-600">
             <b className="text-slate-900">{title}</b> · {data.rows.length} मालमत्ता
           </div>

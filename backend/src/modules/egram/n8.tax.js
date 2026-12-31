@@ -6,11 +6,11 @@ const { num } = require('../../utils/helpers');
  * (gram-sevak/namuna8/propertyRegistration: addTOTableDataSilent / calculateOnFormulaSelectForm):
  *
  *   area (sq.ft)   = length × width            (metres are converted with 1 m = 3.28084 ft first)
- *   area (sq.m)    = sq.ft ÷ 10.7639
+ *   area (sq.m)    = sq.ft ÷ 10.7639, to two decimals (the figure printed in the register)
  *   land value     = sq.m × ready-reckoner annual rate
  *   building value = sq.m × construction rate × depreciation% × usage factor (भारांक)
  *   capital value  = सूत्र १: land + building · सूत्र २: building only · open plot: land only
- *   floor tax      = capital value × tax rate ÷ 1000        (rate = ₹ per ₹1000, "दर हजारी")
+ *   floor tax      = capital value × tax rate ÷ 1000        (rate = ₹ per ₹1000, "दर हजारी"), in whole rupees
  *
  *   total = building tax + open-plot tax + दिवाबत्ती + आरोग्य + पाणीपट्टी − exemption
  *
@@ -20,6 +20,7 @@ const { num } = require('../../utils/helpers');
 
 const FT_PER_M = 3.28084;
 const SQFT_PER_SQM = 10.7639;
+const r0 = (n) => Math.round(Number(n) || 0);
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /** Everything the formula needs for one GP + period, loaded once per calculation. */
@@ -65,7 +66,7 @@ function computeFloor(ctx, f, property) {
   const length = Number(f.length) || 0;
   const width = Number(f.width) || 0;
   const sqft = f.unit === 'm' ? length * FT_PER_M * (width * FT_PER_M) : length * width;
-  const sqm = sqft / SQFT_PER_SQM;
+  const sqm = r2(sqft / SQFT_PER_SQM);
 
   let age = 0;
   let constructionYear = null;
@@ -84,7 +85,7 @@ function computeFloor(ctx, f, property) {
   let taxRate = gpRate ? num(gpRate.rate) : null;
   if (taxRate === null) {
     taxRate = type ? num(type.min_rate) ?? 0 : 0;
-    warnings.push('ग्रा.पं. मिळकत कर दर नोंदवलेला नाही — शासनाचा किमान दर वापरला');
+    warnings.push(`ग्रा.पं. मिळकत कर दर नोंदवलेला नाही${type ? ` (${type.name})` : ''} — शासनाचा किमान दर वापरला`);
   }
 
   let constructionRate = 0;
@@ -106,7 +107,7 @@ function computeFloor(ctx, f, property) {
   const landValue = sqm * landRate;
   const buildingValue = isOpen ? 0 : sqm * constructionRate * (depreciation / 100) * usageFactor;
   const valuation = isOpen ? landValue : formula === 1 ? landValue + buildingValue : buildingValue;
-  const tax = (valuation * taxRate) / 1000;
+  const tax = r0((valuation * taxRate) / 1000);
 
   return {
     floor: f.floor,
@@ -117,7 +118,7 @@ function computeFloor(ctx, f, property) {
     length: r2(length),
     width: r2(width),
     areaSqft: r2(sqft),
-    areaSqm: r2(sqm),
+    areaSqm: sqm,
     constructionYear,
     age,
     landRate: r2(formula === 2 && !isOpen ? 0 : landRate),
@@ -126,7 +127,7 @@ function computeFloor(ctx, f, property) {
     depreciationPct: r2(depreciation),
     usageFactor: r2(usageFactor),
     valuation: r2(valuation),
-    tax: r2(tax),
+    tax,
     isOpenLand: isOpen,
     warnings,
   };
@@ -139,10 +140,10 @@ const slabRate = (ctx, type, area) => {
 
 /**
  * Computes the whole property. `p` = request body (floors + flags + optional manual light/health/water).
- * Returns floors and totals; never writes.
+ * Returns floors and totals; never writes. `ctx` = loadContext() result, passed in when many properties are computed.
  */
-async function computeProperty(gp, p) {
-  const ctx = await loadContext(gp, p.periodId);
+async function computeProperty(gp, p, loaded) {
+  const ctx = loaded || (await loadContext(gp, p.periodId));
   const floors = (p.floors || []).map((f) => computeFloor(ctx, f, p));
   const totalArea = floors.reduce((s, f) => s + f.areaSqft, 0);
   const valuation = floors.reduce((s, f) => s + f.valuation, 0);
@@ -174,7 +175,7 @@ async function computeProperty(gp, p) {
 
   const gross = buildingTax + openLandTax + light + health + waterTax;
   const exemptPct = p.exemptionId ? num(ctx.exemptions[p.exemptionId]?.exempt_percentage) || 0 : 0;
-  const exemption = (gross * exemptPct) / 100;
+  const exemption = r0((gross * exemptPct) / 100);
 
   return {
     floors: floors.map(({ warnings: _w, ...f }) => f),

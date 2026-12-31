@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Calculator, Loader2, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Calculator, Check, ExternalLink, Loader2, Pencil, Plus, Trash2, UserPlus, XCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useGp } from '../../context/GpContext';
 import { egramApi } from '../../api/egram';
@@ -21,12 +21,18 @@ const EMPTY = {
   waterType: '', nalCount: '', nalSize: '', nalHolderId: '', remarks: '',
   manualLight: false, manualHealth: false, manualWater: false, lightTax: '', healthTax: '', waterTax: '',
 };
-const EMPTY_FLOOR = { floor: '', milkatTypeId: '', usageId: '', unit: 'ft', length: '', width: '', ageMode: 'year', constructionYear: '', age: '' };
+const EMPTY_FLOOR = { floor: '', milkatTypeId: '', usageId: '', rrRateId: '', unit: 'ft', length: '', width: '', ageMode: 'year', constructionYear: '', age: '' };
+/** कालावधी chosen on opening: the नमुना ८ one, or the only one there is. */
+const startPeriod = (l) => l.find((p) => p.cause === 'namuna8') || (l.length === 1 ? l[0] : null);
 const REQUIRED = ['periodId', 'roadId', 'wardId', 'propertyNo', 'ownerId', 'occupantId'];
 const s = (v) => (v === null || v === undefined ? '' : String(v));
 const n = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
+/** A floor's own land rate; '' = it follows the property's (the server stores that rate on the floor too). */
+const ownRr = (f, p) => (f.rrRateId && f.rrRateId !== p.rrRateId ? String(f.rrRateId) : '');
 const dec = (v) => v.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
 const FT_PER_M = 3.28084;
+/** The rates to choose from, with the floor's present one kept in the list when it is no longer active. */
+const withCurrentRr = (list, id) => (!id || list.some((r) => String(r.value) === id) ? list : [...list, { value: id, label: 'सध्याचा दर (आता निष्क्रिय)' }]);
 const areaOf = (f) => {
   const l = Number(f.length) || 0;
   const w = Number(f.width) || 0;
@@ -141,6 +147,7 @@ function Screen() {
   const api = useMemo(() => egramApi.properties(gp.id), [gp.id]);
 
   const [opts, setOpts] = useState(null);
+  const [masters, setMasters] = useState(null); // new property: which masters are filled
   const [loadErr, setLoadErr] = useState(null);
   const [floors, setFloors] = useState([]);
   const [draft, setDraft] = useState(EMPTY_FLOOR);
@@ -167,9 +174,9 @@ function Screen() {
           const p = await api.get(id);
           if (cancelled) return;
           form.reset({ ...EMPTY, ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, typeof EMPTY[k] === 'boolean' ? Boolean(p[k]) : s(p[k])])), hasToilet: p.hasToilet === null ? '' : p.hasToilet ? 'yes' : 'no', lightTax: s(p.totals?.lightTax), healthTax: s(p.totals?.healthTax), waterTax: s(p.totals?.waterTax) });
-          setFloors(p.floors.map((f) => ({ floor: f.floor, milkatTypeId: s(f.milkatTypeId), usageId: s(f.usageId), unit: f.unit, length: s(f.length), width: s(f.width), ageMode: f.constructionYear ? 'year' : 'age', constructionYear: s(f.constructionYear), age: s(f.age) })));
+          setFloors(p.floors.map((f) => ({ floor: f.floor, milkatTypeId: s(f.milkatTypeId), usageId: s(f.usageId), rrRateId: ownRr(f, p), unit: f.unit, length: s(f.length), width: s(f.width), ageMode: f.constructionYear ? 'year' : 'age', constructionYear: s(f.constructionYear), age: s(f.age) })));
         } else {
-          const n8 = o.periods.find((p) => p.cause === 'namuna8');
+          const n8 = startPeriod(o.periods);
           if (n8) set('periodId', String(n8.value));
         }
       } catch (err) {
@@ -182,10 +189,36 @@ function Screen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, id]);
 
+  // new property: every master must be filled first; checked again when the user comes back from the masters tab
+  const loadMasters = useCallback(() => (editing ? Promise.resolve() : api.masters(v.periodId).then(setMasters).catch(() => {})), [api, editing, v.periodId]);
+  useEffect(() => {
+    loadMasters();
+  }, [loadMasters]);
+  const missingMasters = editing ? [] : (masters || []).filter((m) => !m.ready);
+  const blocked = !editing && (missingMasters.length > 0 || calc?.warnings?.length > 0);
+  useEffect(() => {
+    if (!blocked) return undefined;
+    const refresh = () => {
+      loadMasters();
+      api
+        .options()
+        .then((o) => {
+          setOpts(o);
+          const n8 = startPeriod(o.periods);
+          if (!v.periodId && n8) form.setField('periodId', String(n8.value));
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocked, loadMasters, api, v.periodId]);
+
   const floorBody = (f) => ({
     floor: f.floor,
     milkatTypeId: Number(f.milkatTypeId),
     usageId: n(f.usageId),
+    rrRateId: n(f.rrRateId),
     unit: f.unit,
     length: Number(f.length),
     width: Number(f.width),
@@ -283,7 +316,18 @@ function Screen() {
 
   /* ---- save ---- */
   const save = async () => {
-    const okFields = form.validate();
+    if (missingMasters.length) {
+      notifyError('आधी मास्टर्स भरा', missingMasters.map((m) => m.label).join(', '));
+      return;
+    }
+    const water = !editing && v.applyWater && !v.manualWater;
+    const okFields = form.validate(
+      editing ? {} : { rrRateId: { required: true }, ...(water ? { waterType: { required: true } } : {}), ...(water && v.waterType !== 'none' ? { nalSize: { required: true } } : {}) },
+    );
+    if (!editing && calc?.warnings?.length) {
+      notifyError('मास्टरमध्ये दर नाही', calc.warnings.join('; '));
+      return;
+    }
     if (!floors.length) notifyError('मजले / जागा', 'किमान एक मजला किंवा खुली जागा जोडा');
     if (!okFields || !floors.length || noTaken) return;
     const body = {
@@ -325,7 +369,7 @@ function Screen() {
     );
   }
 
-  const missingSetup = [!opts.periods.length && 'कालावधी', !opts.wards.length && 'वॉर्ड', !opts.roads.length && 'रस्ते'].filter(Boolean);
+  const missingSetup = editing ? [!opts.periods.length && 'कालावधी', !opts.wards.length && 'वॉर्ड', !opts.roads.length && 'रस्ते'].filter(Boolean) : [];
   const t = calc?.totals;
   const personField = (k, text, required) => (
     <FormField id={k} label={text} required={required} error={form.errors[k]}>
@@ -349,6 +393,31 @@ function Screen() {
           </div>
         </div>
       </div>
+
+      {!editing && masters && (
+        <div role={missingMasters.length ? 'alert' : undefined} className="border-y border-slate-200 py-2.5 text-sm">
+          {missingMasters.length > 0 && (
+            <p className="mb-1.5 font-medium text-rose-700">लाल मास्टर्स भरल्याशिवाय मालमत्ता साठवता येणार नाही.{!v.periodId && missingMasters.some((m) => m.byPeriod) ? ' दरांसाठी आधी कालावधी निवडा.' : ''}</p>
+          )}
+          <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5" aria-label="आवश्यक मास्टर्स">
+            {masters.map((m) => (
+              <li key={m.key} className="inline-flex items-center gap-1.5">
+                {m.ready ? <Check className="size-3.5 shrink-0 text-emerald-600" aria-label="भरले" /> : <XCircle className="size-3.5 shrink-0 text-rose-600" aria-label="भरलेले नाही" />}
+                {m.ready ? (
+                  <span className="text-slate-600">{m.label.replace(' माहिती', '')}</span>
+                ) : (
+                  <Link to={`/gp/n8/${m.key}`} target="_blank" className="inline-flex items-center gap-1 font-medium text-rose-700 underline" title={m.byPeriod && v.periodId ? 'निवडलेल्या कालावधीसाठी नोंद नाही' : undefined} aria-label={`${m.label} भरा (नवीन टॅब)`}>
+                    {m.label.replace(' माहिती', '')} भरा <ExternalLink className="size-3" aria-hidden="true" />
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {form.errors.masters && missingMasters.length === 0 && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{form.errors.masters}</p>
+      )}
 
       {missingSetup.length > 0 && (
         <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -401,8 +470,8 @@ function Screen() {
           <FormField id="usageId" label="मालमत्ता वापर">
             <Select id="usageId" options={opts.usages} value={v.usageId} onChange={sel('usageId')} />
           </FormField>
-          <FormField id="rrRateId" label="मालमत्ता कर प्रकार (रेडिरेकनर दर)" hint={label(opts.rrRates, v.rrRateId) ? `जमिनीचा दर ₹${opts.rrRates.find((r) => String(r.value) === v.rrRateId)?.annualRate} प्रति चौ.मी.` : 'जमिनीच्या मूल्यासाठी आवश्यक'}>
-            <Select id="rrRateId" options={opts.rrRates} value={v.rrRateId} onChange={(x) => { sel('rrRateId')(x); const r = opts.rrRates.find((o) => String(o.value) === String(x)); if (r && !v.partTypeId) set('partTypeId', String(r.partTypeId)); }} />
+          <FormField id="rrRateId" label="मालमत्ता कर प्रकार (रेडिरेकनर दर)" required={!editing} error={form.errors.rrRateId} hint={label(opts.rrRates, v.rrRateId) ? `जमिनीचा दर ₹${opts.rrRates.find((r) => String(r.value) === v.rrRateId)?.annualRate} प्रति चौ.मी.` : 'जमिनीच्या मूल्यासाठी आवश्यक'}>
+            <Select id="rrRateId" options={opts.rrRates} value={v.rrRateId} error={form.errors.rrRateId} onChange={(x) => { sel('rrRateId')(x); const r = opts.rrRates.find((o) => String(o.value) === String(x)); if (r?.partTypeId && !v.partTypeId) set('partTypeId', String(r.partTypeId)); }} />
           </FormField>
           <FormField id="partTypeId" label="रेडिरेकनर प्रमाणे भाग / उपविभाग">
             <Select id="partTypeId" options={opts.partTypes} value={v.partTypeId} onChange={sel('partTypeId')} />
@@ -450,7 +519,9 @@ function Screen() {
               </FormField>
               <FormField id="fl-age" label={draft.ageMode === 'year' ? 'बांधकाम वर्ष' : 'इमारतीचे वय (वर्षे)'} error={draftErr.constructionYear}>
                 <div className="flex gap-2">
-                  <NativeSelect aria-label="वय कसे भरायचे" className="w-28 shrink-0" options={[{ value: 'year', label: 'वर्ष' }, { value: 'age', label: 'वय' }]} value={draft.ageMode} onChange={(e) => setDraft((d) => ({ ...d, ageMode: e.target.value }))} />
+                  <div className="w-24 shrink-0">
+                    <NativeSelect aria-label="वय कसे भरायचे" options={[{ value: 'year', label: 'वर्ष' }, { value: 'age', label: 'वय' }]} value={draft.ageMode} onChange={(e) => setDraft((d) => ({ ...d, ageMode: e.target.value }))} />
+                  </div>
                   <Input
                     id="fl-age"
                     inputMode="numeric"
@@ -473,6 +544,9 @@ function Screen() {
               </FormField>
               <FormField id="fl-area" label="क्षेत्रफळ (चौ.फू.)">
                 <Input id="fl-area" readOnly value={areaOf(draft) ? areaOf(draft).toFixed(2) : ''} className="bg-slate-50 font-semibold" />
+              </FormField>
+              <FormField id="fl-rr" className="sm:col-span-2" label="या मजल्याचा रेडिरेकनर दर" hint="वेगळा असेल तरच निवडा; रिकामे ठेवल्यास वरील मालमत्तेचा दर लागू होतो">
+                <Select id="fl-rr" options={withCurrentRr(opts.rrRates, draft.rrRateId)} value={draft.rrRateId} placeholder="मालमत्तेचाच दर" onChange={(x) => setDraft((d) => ({ ...d, rrRateId: x ? String(x) : '' }))} />
               </FormField>
             </div>
             <div className="mt-4 flex justify-end gap-2">
@@ -513,7 +587,7 @@ function Screen() {
                       <td className="px-3 py-2.5 text-xs leading-5">
                         {c ? (
                           <>
-                            जमीन: <b>₹{c.landRate}</b>
+                            जमीन: <b>₹{c.landRate}</b>{f.rrRateId && ' (वेगळा दर)'}
                             <br />
                             बांधकाम: <b>{c.isOpenLand ? '—' : `₹${c.constructionRate}`}</b>
                             <br />
@@ -570,11 +644,11 @@ function Screen() {
             </fieldset>
             {v.applyWater && (
               <div className="grid gap-5 sm:grid-cols-2">
-                <FormField id="waterType" label="पाणीवापर प्रकार">
-                  <NativeSelect id="waterType" placeholder="--निवडा--" options={opts.waterTypes} value={v.waterType} onChange={(e) => set('waterType', e.target.value)} />
+                <FormField id="waterType" label="पाणीवापर प्रकार" required={!editing && !v.manualWater} error={form.errors.waterType}>
+                  <NativeSelect id="waterType" placeholder="--निवडा--" options={opts.waterTypes} value={v.waterType} error={form.errors.waterType} onChange={(e) => set('waterType', e.target.value)} />
                 </FormField>
-                <FormField id="nalSize" label="नळ व्यास">
-                  <NativeSelect id="nalSize" placeholder="--निवडा--" options={opts.nalSizes} value={v.nalSize} onChange={(e) => set('nalSize', e.target.value)} />
+                <FormField id="nalSize" label="नळ व्यास" required={!editing && !v.manualWater && v.waterType !== 'none'} error={form.errors.nalSize}>
+                  <NativeSelect id="nalSize" placeholder="--निवडा--" options={opts.nalSizes} value={v.nalSize} error={form.errors.nalSize} onChange={(e) => set('nalSize', e.target.value)} />
                 </FormField>
                 <FormField id="nalCount" label="नळ संख्या">
                   <Input id="nalCount" inputMode="numeric" maxLength={2} value={v.nalCount} onChange={(e) => set('nalCount', e.target.value.replace(/\D/g, ''))} />
@@ -644,11 +718,11 @@ function Screen() {
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 backdrop-blur lg:pl-[var(--sidebar-w)]">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <p className="hidden text-sm text-slate-600 sm:block">
-            {t ? <>एकूण कर: <b className="text-slate-900">{rupee(t.totalTax)}</b> · {floors.length} मजले</> : 'मजला जोडा'}
+            {missingMasters.length > 0 ? <span className="font-medium text-rose-700">आधी {missingMasters.length} मास्टर्स भरा</span> : t ? <>एकूण कर: <b className="text-slate-900">{rupee(t.totalTax)}</b> · {floors.length} मजले</> : 'मजला जोडा'}
           </p>
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" onClick={() => navigate('/gp/n8/properties')}>रद्द करा</Button>
-            <Button type="submit" loading={form.saving}>डेटा साठवा</Button>
+            <Button type="submit" loading={form.saving} disabled={missingMasters.length > 0}>डेटा साठवा</Button>
           </div>
         </div>
       </div>

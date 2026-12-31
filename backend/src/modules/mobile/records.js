@@ -1,7 +1,7 @@
 const { z } = require('zod');
 const db = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
-const { CERT_TYPES, GRIEVANCE_TYPES, labelOf, photosFor, num } = require('./shared');
+const { CERT_TYPES, OFFICE_CERT_TYPES, GRIEVANCE_TYPES, labelOf, photosFor, num } = require('./shared');
 const { insertId, likeOp } = require('../../db/dialect');
 
 /** Certificate requests and grievances — read/write helpers shared by the staff and citizen APIs. */
@@ -23,6 +23,10 @@ const certSchema = z.object({
   aadhaar: z.preprocess(blank, z.string().trim().regex(/^\d{12}$/, 'आधार क्रमांक १२ अंकी असावा').optional()).transform((v) => v ?? null),
   details: z.record(z.string(), z.union([z.string().max(300), z.number(), z.boolean(), z.null()])).optional().default({}),
 });
+
+/** Same form for the office, with the extra types it may give out. */
+const ALL_CERT_TYPES = [...CERT_TYPES, ...OFFICE_CERT_TYPES];
+const officeCertSchema = certSchema.extend({ type: z.enum(ALL_CERT_TYPES.map((c) => c.value), { message: 'दाखला प्रकार निवडा' }) });
 
 const grievanceSchema = z.object({
   nameEn: z.string({ message: 'नाव आवश्यक' }).trim().min(2, 'नाव आवश्यक').max(150),
@@ -60,7 +64,7 @@ const parseJson = (v) => {
 const toCert = (r) => ({
   id: r.id,
   type: r.type,
-  typeLabel: labelOf(CERT_TYPES, r.type),
+  typeLabel: labelOf(ALL_CERT_TYPES, r.type),
   propertyId: r.property_id,
   propertyNo: r.property_no,
   financialYearId: r.financial_year_id,
@@ -175,6 +179,7 @@ async function getGrievance(gpId, id, extra) {
 
 module.exports = {
   certSchema,
+  officeCertSchema,
   grievanceSchema,
   certBase,
   CERT_SELECT,

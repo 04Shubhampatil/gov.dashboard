@@ -23,6 +23,25 @@ export async function exportCsv(filename, headers, rows) {
   XLSX.writeFile(wb, `${filename}.csv`, { bookType: 'csv' });
 }
 
+/** Writes rows of cells as they are; the first `titleRows` rows are headings merged across the whole table. */
+export async function exportCells(filename, cells, { titleRows = 0, widths }) {
+  const XLSX = await import('xlsx');
+  const ws = XLSX.utils.aoa_to_sheet(cells);
+  ws['!cols'] = widths.map((wch) => ({ wch }));
+  ws['!merges'] = Array.from({ length: titleRows }, (_, r) => ({ s: { r, c: 0 }, e: { r, c: widths.length - 1 } }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+  XLSX.writeFile(wb, `${filename}.xlsx`);
+}
+
+/** First sheet of an .xlsx / .xls / .csv file as rows of cells; dates come back as yyyy-mm-dd text. */
+export async function readExcel(file) {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true, UTC: true });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true, UTC: true });
+  return rows.map((r) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : typeof c === 'boolean' ? String(c) : c)));
+}
+
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** Opens a print-friendly window of the table; the user can "Save as PDF" from the print dialog. */

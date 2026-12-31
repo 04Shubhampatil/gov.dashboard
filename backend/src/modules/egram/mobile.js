@@ -44,6 +44,7 @@ async function currentFy() {
 router.get('/meta', (_req, res) =>
   ok(res, {
     certificateTypes: S.CERT_TYPES,
+    officeCertificateTypes: [...S.CERT_TYPES, ...S.OFFICE_CERT_TYPES],
     grievanceTypes: S.GRIEVANCE_TYPES,
     sabhaTypes: S.SABHA_TYPES,
     conditions: [
@@ -299,7 +300,7 @@ router.get('/certificates', allow(K.cert, 'list'), validate({ query: stateQuery 
 
 router.get('/certificates/:id', allow(K.cert, 'view'), validate({ params: idParam }), async (req, res) => ok(res, await recs.getCert(req.gp.id, req.valid.params.id)));
 
-router.post('/certificates', allow(K.cert, 'create'), validate({ body: recs.certSchema }), async (req, res) => {
+router.post('/certificates', allow(K.cert, 'create'), validate({ body: recs.officeCertSchema }), async (req, res) => {
   const id = await recs.createCert(req.gp.id, req.valid.body, { userId: req.user.id });
   created(res, await recs.getCert(req.gp.id, id), 'दाखला अर्ज नोंदवला');
 });
@@ -700,7 +701,7 @@ const toResolution = (t) => ({
 async function sabhaDetail(gpId, id) {
   const m = await db('sabhas').where({ id, grampanchayat_id: gpId }).first();
   if (!m) throw ApiError.notFound('सभा सापडली नाही');
-  const [att, res, members] = await Promise.all([
+  const [att, res, members, elected] = await Promise.all([
     db('sabha_attendance').where('sabha_id', id).orderBy('sort_order').orderBy('id'),
     db('sabha_resolutions as t').leftJoin('users as u', 'u.id', 't.decided_by').where('t.sabha_id', id).orderBy('t.id').select('t.*', 'u.full_name as decided_by_name'),
     db('users as u')
@@ -712,14 +713,18 @@ async function sabhaDetail(gpId, id) {
       .whereIn('r.slug', ['sarpanch', 'deputy-sarpanch', 'member', 'gram-sevak'])
       .orderBy('r.id')
       .select('u.full_name as name', 'r.name_mr as designation'),
+    // सदस्य माहिती: members in office on the day of the meeting
+    db('gp_members').where({ grampanchayat_id: gpId, is_active: 1 }).whereNull('deleted_at').where('from_date', '<=', m.sabha_date).where((w) => w.whereNull('to_date').orWhere('to_date', '>=', m.sabha_date)).orderBy('id').select('name', 'designation'),
   ]);
+  const POSTS = { sarpanch: 'सरपंच', upsarpanch: 'उपसरपंच', member: 'सदस्य' };
+  const everyone = [...elected.map((x) => ({ name: x.name, designation: POSTS[x.designation] })), ...members.filter((x) => x.name)];
   const present = att.filter((a) => a.is_present).length;
   return {
     ...S.toSabha(m),
     attendance: att.map((a) => ({ id: a.id, name: a.name, designation: a.designation, isPresent: Boolean(a.is_present) })),
     attendanceSummary: { total: att.length, present, absent: att.length - present },
     resolutions: res.map(toResolution),
-    suggestedMembers: members.filter((x) => x.name),
+    suggestedMembers: everyone.filter((x, i) => everyone.findIndex((y) => y.name === x.name) === i),
   };
 }
 

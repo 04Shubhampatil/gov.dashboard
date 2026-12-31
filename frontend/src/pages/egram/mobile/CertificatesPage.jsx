@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, FileBadge, Printer, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, FileBadge, Plus, Printer, Search, XCircle } from 'lucide-react';
 import { gpPath, useGp } from '../../../context/GpContext';
 import { useAuth } from '../../../context/AuthContext';
 import { egramApi } from '../../../api/egram';
 import PageHeader from '../../../components/layout/PageHeader';
 import RequireGp from '../../../components/egram/RequireGp';
+import CertificateFormDrawer from '../../../components/egram/CertificateFormDrawer';
 import { Badge, Button, Card, Drawer, EmptyState, Input, Pagination, Skeleton, Tabs, Textarea } from '../../../components/ui';
 import { notifySuccess, showApiError } from '../../../utils/notify';
 import { dmy, esc, printDocument, rs } from '../../../utils/egramPrint';
@@ -34,6 +35,9 @@ const DETAIL_LABELS = {
   marriageDate: 'विवाह दिनांक',
   venue: 'विवाह ठिकाण',
   purpose: 'प्रमाणपत्राचा उद्देश',
+  familyNo: 'दारिद्र्यरेषा कुटुंब क्रमांक',
+  bplYear: 'यादीचे वर्ष',
+  address: 'पत्ता',
 };
 const isDateKey = (k) => /date/i.test(k);
 const detailRows = (c) =>
@@ -183,6 +187,8 @@ function Screen() {
   const [res, setRes] = useState(null);
   const [counts, setCounts] = useState({});
   const [open, setOpen] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const { can } = useAuth();
 
   useEffect(() => {
     const t = setTimeout(() => { setSearch(text.trim()); setPage(1); }, 350);
@@ -210,7 +216,7 @@ function Screen() {
 
   return (
     <>
-      <PageHeader title="दाखले अर्ज" subtitle="नागरिक सेवा (मोबाईल ॲप)" description="जन्म, मृत्यू, विवाह, थकबाकी नसल्याचे व मालमत्ता दाखल्यांचे अर्ज — तपासा, मंजूर करा किंवा नाकारा" />
+      <PageHeader title="दाखले अर्ज" subtitle="नागरिक सेवा (मोबाईल ॲप)" description="जन्म, मृत्यू, विवाह, थकबाकी नसल्याचे व मालमत्ता दाखल्यांचे अर्ज — तपासा, मंजूर करा किंवा नाकारा" actions={can('mobile-certificates', 'create') && <Button icon={Plus} onClick={() => setAdding(true)}>नवीन दाखला अर्ज</Button>} />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
         {[['एकूण अर्ज', counts.all], ['प्रलंबित', counts.pending], ['प्रमाणित', counts.approved], ['नाकारले', counts.rejected]].map(([l, v]) => (
@@ -275,6 +281,7 @@ function Screen() {
         )}
       </Card>
 
+      {adding && <CertificateFormDrawer gpId={gp.id} api={api} onClose={() => setAdding(false)} onSaved={(c) => { setAdding(false); load(); loadCounts(); setOpen(c.id); }} />}
       <Detail api={api} id={open} onClose={closeDetail} onChanged={() => { load(); loadCounts(); }} />
     </>
   );

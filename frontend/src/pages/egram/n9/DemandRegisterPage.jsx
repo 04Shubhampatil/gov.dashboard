@@ -12,10 +12,10 @@ import { rs, useFinancialYears } from '../../../utils/egramPrint';
 const HEAD_SHORT = { building: 'इमारत', health: 'आरोग्य', light: 'दिवाबत्ती', water: 'पाणीपट्टी', open_land: 'पडसर' };
 
 /**
- * नमुना ९ — वार्षिक कर मागणी व वसुली यादी (arrears=false) or कर थकबाकी यादी (arrears=true).
+ * नमुना ९ — वार्षिक कर मागणी व वसुली यादी.
  * Per property: demand, collected and balance of every head.
  */
-function Screen({ arrears }) {
+function Screen() {
   const { gp } = useGp();
   const api = useMemo(() => egramApi.n9(gp.id), [gp.id]);
   const years = useFinancialYears();
@@ -31,12 +31,11 @@ function Screen({ arrears }) {
   useEffect(() => {
     egramApi.properties(gp.id).options().then(setOpts).catch(() => {});
   }, [gp.id]);
-  useEffect(() => setData(null), [arrears]);
 
   const run = async () => {
     setLoading(true);
     try {
-      setData(await api.register({ financialYearId: f.financialYearId, wardId: f.wardId || undefined, roadId: f.roadId || undefined, arrearsOnly: arrears ? 'true' : undefined }));
+      setData(await api.register({ financialYearId: f.financialYearId, wardId: f.wardId || undefined, roadId: f.roadId || undefined }));
     } catch (err) {
       showApiError(err);
     } finally {
@@ -45,7 +44,7 @@ function Screen({ arrears }) {
   };
 
   const fy = years.find((y) => String(y.value) === f.financialYearId)?.label || '';
-  const title = `${arrears ? 'कर थकबाकी यादी' : 'वार्षिक कर मागणी व वसुली यादी'} ${fy} — ${gpPath(gp)}`;
+  const title = `वार्षिक कर मागणी व वसुली यादी ${fy} — ${gpPath(gp)}`;
   const headers = ['अ.क्रं.', 'मि. नं.', 'वॉर्ड', 'कर देणाऱ्याचे नाव', ...Object.values(HEAD_SHORT).flatMap((h) => [`${h} मागणी`, `${h} वसूल`, `${h} बाकी`]), 'दंड/नोटीस', 'सूट', 'एकूण मागणी', 'एकूण वसूल', 'एकूण बाकी'];
   const cells = (r, i) => [
     i + 1, r.propertyNo, r.ward, r.owner,
@@ -57,13 +56,13 @@ function Screen({ arrears }) {
   return (
     <>
       <PageHeader
-        title={arrears ? 'कर थकबाकी यादी' : 'वार्षिक कर मागणी व वसुली यादी'}
+        title="वार्षिक कर मागणी व वसुली यादी"
         subtitle="नमुना क्रमांक ९ — अहवाल"
-        description={arrears ? 'ज्या मालमत्तांवर कर बाकी आहे त्यांची यादी' : 'प्रत्येक मालमत्तेची करनिहाय मागणी, वसुली व बाकी'}
+        description="प्रत्येक मालमत्तेची करनिहाय मागणी, वसुली व बाकी"
         actions={
           data?.rows?.length > 0 && (
             <>
-              <Button variant="secondary" icon={FileSpreadsheet} onClick={() => exportExcel(arrears ? 'कर थकबाकी यादी' : 'कर मागणी व वसुली', headers, data.rows.map(cells))}>Excel</Button>
+              <Button variant="secondary" icon={FileSpreadsheet} onClick={() => exportExcel('कर मागणी व वसुली', headers, data.rows.map(cells))}>Excel</Button>
               <Button variant="secondary" icon={Printer} onClick={() => { try { printTable(title, headers, data.rows.map(cells)); } catch (e) { showApiError(e); } }}>प्रिंट</Button>
             </>
           )
@@ -89,7 +88,7 @@ function Screen({ arrears }) {
       ) : !data ? (
         <EmptyState icon={Search} title="आर्थिक वर्ष निवडून 'रिपोर्ट' दाबा" />
       ) : data.rows.length === 0 ? (
-        <EmptyState title={arrears ? 'कोणत्याही मालमत्तेवर थकबाकी नाही' : 'या वर्षासाठी कर मागणी नाही'} description={arrears ? undefined : 'आधी नमुना ९ — वार्षिक कर मागणी तयार करा.'} />
+        <EmptyState title="या वर्षासाठी कर मागणी नाही" description="आधी नमुना ९ — वार्षिक कर मागणी तयार करा." />
       ) : (
         <Card className="overflow-hidden">
           <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-slate-200 px-5 py-3 text-sm text-slate-600">
@@ -158,10 +157,10 @@ function Screen({ arrears }) {
   );
 }
 
-export default function DemandRegisterPage({ arrears = false }) {
+export default function DemandRegisterPage() {
   return (
     <RequireGp>
-      <Screen arrears={arrears} />
+      <Screen />
     </RequireGp>
   );
 }

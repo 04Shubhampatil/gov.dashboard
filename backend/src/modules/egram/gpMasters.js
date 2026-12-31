@@ -9,6 +9,7 @@ const { bool, num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const C = require('./constants');
 const AE = require('./appEntries');
+const { FILE_NAME } = require('./gpRegisters');
 const { insertId, textSql, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /* ------------------------------------------------------------------ */
@@ -21,6 +22,10 @@ const id = (msg) => z.coerce.number({ message: msg }).int().positive(msg);
 const optId = z.preprocess(blank, z.coerce.number().int().positive().optional()).transform((v) => v ?? null);
 const money = (msg) => z.coerce.number({ message: msg }).min(0, msg).max(9_999_999_999);
 const optMoney = z.preprocess(blank, z.coerce.number().min(0).max(9_999_999_999).optional()).transform((v) => v ?? null);
+/** Left out = keep what is saved (the app does not know these fields); null or '' = empty. */
+const keepOr = (schema) => z.preprocess((v) => (v === '' ? null : v), schema.nullable().optional());
+const keepRate = keepOr(z.coerce.number().min(0).max(999_999));
+const limitsInOrder = [(b) => (b.minRate ?? null) === null || (b.maxRate ?? null) === null || b.maxRate >= b.minRate, { path: ['maxRate'], message: 'कमाल दर किमान दरापेक्षा कमी नसावा' }];
 const date = (msg) => z.string({ message: msg }).regex(/^\d{4}-\d{2}-\d{2}$/, msg);
 const optDate = z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD').optional()).transform((v) => v ?? null);
 const oneOf = (list, msg) => z.enum(C.values(list), { message: msg });
@@ -46,6 +51,11 @@ const periodYears = (r) => {
 };
 
 const periodLabel = (r) => `${String(r.from_date).slice(0, 4)}-${String(r.to_date).slice(0, 4)}`;
+/** Dropdown text: only the years. The कारण is added when the list has two periods of the same years, else they cannot be told apart. */
+const periodOptionLabel = (r, _i, all) => {
+  const years = periodLabel(r);
+  return all.filter((x) => periodLabel(x) === years).length > 1 ? `${years} · ${C.labelOf(C.PERIOD_CAUSES, r.cause)}` : years;
+};
 
 const DEFS = [
   {
@@ -66,8 +76,8 @@ const DEFS = [
     defaultSort: 'x.from_date',
     filters: { cause: z.preprocess(blank, z.enum(C.values(C.PERIOD_CAUSES)).optional()) },
     applyFilters: (qb, q) => q.cause && qb.where('x.cause', q.cause),
-    option: (r) => ({ id: r.id, label: `${periodLabel(r)} · ${C.labelOf(C.PERIOD_CAUSES, r.cause)}`, cause: r.cause, fromDate: r.from_date, toDate: r.to_date }),
-    refs: [['properties', 'period_id'], ['gp_tax_rates', 'period_id'], ['gp_water_rates', 'period_id'], ['gp_light_health_rates', 'period_id']],
+    option: (r, i, all) => ({ id: r.id, label: periodOptionLabel(r, i, all), cause: r.cause, fromDate: r.from_date, toDate: r.to_date }),
+    refs: [['properties', 'period_id'], ['gp_tax_rates', 'period_id'], ['gp_water_rates', 'period_id'], ['gp_light_health_rates', 'period_id'], ['n8_summaries', 'period_id'], ['reg_bpl', 'period_id'], ['meter_rates', 'period_id']],
   },
   {
     path: 'wards',
@@ -86,7 +96,7 @@ const DEFS = [
       if (await q.first('id')) throw ApiError.conflict('Ward exists', [{ field: 'wardNo', message: 'हा वॉर्ड क्रमांक आधीच नोंदवलेला आहे' }]);
     },
     option: (r) => ({ id: r.id, label: `${r.ward_no} · ${r.name}` }),
-    refs: [['properties', 'ward_id']],
+    refs: [['properties', 'ward_id'], ['gp_members', 'ward_id'], ['gp_vacancies', 'ward_id']],
   },
   {
     path: 'roads',
@@ -135,40 +145,58 @@ const DEFS = [
     sort: { id: 'x.id', name: 'x.name', mobile: 'x.mobile' },
     defaultSort: 'x.name',
     option: (r) => ({ id: r.id, label: r.mobile ? `${r.name} (${r.mobile})` : r.name }),
-    refs: [['properties', 'owner_id'], ['properties', 'occupant_id'], ['properties', 'spouse_id'], ['properties', 'nal_holder_id']],
+    refs: [
+      ['properties', 'owner_id'], ['properties', 'occupant_id'], ['properties', 'spouse_id'], ['properties', 'nal_holder_id'],
+      ['property_transfers', 'new_owner_id'], ['property_transfers', 'new_occupant_id'], ['property_transfers', 'new_spouse_id'], ['reg_connections', 'holder_id'], ['meters', 'holder_id'],
+    ],
   },
   {
     path: 'tax-rates',
     perm: C.PERM.taxRates,
     table: 'gp_tax_rates',
     noun: 'मिळकत कर दर',
-    join: (qb) => qb.join('m_milkat_types as m', 'm.id', 'x.milkat_type_id').join('gp_periods as p', 'p.id', 'x.period_id'),
+    join: (qb) => qb.leftJoin('m_milkat_types as m', 'm.id', 'x.milkat_type_id').join('gp_periods as p', 'p.id', 'x.period_id'),
     extraSelect: ['m.name as m_name', 'm.min_rate as m_min', 'm.max_rate as m_max', 'm.construction_rate as m_const', 'p.from_date as p_from', 'p.to_date as p_to'],
-    body: z.object({ periodId: id('कालावधी निवडा'), milkatTypeId: id('मिळकत प्रकार निवडा'), rate: money('ग्रा.पं.ने ठरवलेला दर आवश्यक'), constructionRate: optMoney }),
-    cols: (b) => ({ period_id: b.periodId, milkat_type_id: b.milkatTypeId, rate: b.rate, construction_rate: b.constructionRate }),
+    // label, minRate, maxRate = the village's own table; empty = as in the मिळकत प्रकार master
+    body: z
+      .object({
+        periodId: id('कालावधी निवडा'), milkatTypeId: optId, label: keepOr(z.string().trim().max(150)), rate: money('ग्रा.पं.ने ठरवलेला दर आवश्यक').max(999_999), constructionRate: optMoney,
+        minRate: keepRate, maxRate: keepRate,
+      })
+      .refine((b) => b.milkatTypeId || b.label, { path: ['milkatTypeId'], message: 'मिळकत प्रकार निवडा' })
+      .refine(...limitsInOrder),
+    cols: (b) => ({ period_id: b.periodId, milkat_type_id: b.milkatTypeId, label: b.label, rate: b.rate, construction_rate: b.constructionRate, min_rate: b.minRate, max_rate: b.maxRate }),
     toApi: (r) => ({
       id: r.id, periodId: r.period_id, period: r.p_from ? periodLabel({ from_date: r.p_from, to_date: r.p_to }) : null,
-      milkatTypeId: r.milkat_type_id, milkatType: r.m_name, minRate: num(r.m_min), maxRate: num(r.m_max),
+      milkatTypeId: r.milkat_type_id, label: r.label, milkatType: r.label || r.m_name, minRate: num(r.min_rate ?? r.m_min), maxRate: num(r.max_rate ?? r.m_max),
       rate: num(r.rate), constructionRate: num(r.construction_rate), defaultConstructionRate: num(r.m_const), ...audit(r),
     }),
-    search: ['m.name'],
+    toDetail: (r) => ({ minRate: num(r.min_rate), maxRate: num(r.max_rate) }),
+    search: ['m.name', 'x.label'],
     sort: { id: 'x.id', milkatType: 'm.name', rate: 'x.rate' },
     defaultSort: 'm.name',
     filters: { periodId: optionalId },
     applyFilters: (qb, q) => q.periodId && qb.where('x.period_id', q.periodId),
     check: async (gpId, b, exclude) => {
       await mustExist('gp_periods', gpId, b.periodId, 'periodId', 'कालावधी अस्तित्वात नाही');
+      const others = db('gp_tax_rates').where({ grampanchayat_id: gpId, period_id: b.periodId }).whereNull('deleted_at');
+      if (exclude) others.whereNot('id', exclude);
+      if (!b.milkatTypeId) {
+        if (await others.whereNull('milkat_type_id').where('label', b.label).first('id')) throw ApiError.conflict('Exists', [{ field: 'label', message: 'या कालावधीसाठी या नावाचा दर आधीच आहे' }]);
+        return;
+      }
       const m = await db('m_milkat_types').whereNull('deleted_at').where('id', b.milkatTypeId).first('min_rate', 'max_rate');
       if (!m) throw ApiError.validation([{ field: 'milkatTypeId', message: 'मिळकत प्रकार अस्तित्वात नाही' }]);
-      const [min, max] = [num(m.min_rate), num(m.max_rate)];
+      // the master's limits hold only where the village's table gives none of its own
+      const saved = exclude ? await db('gp_tax_rates').where('id', exclude).first('min_rate', 'max_rate') : {};
+      const own = [b.minRate === undefined ? saved?.min_rate : b.minRate, b.maxRate === undefined ? saved?.max_rate : b.maxRate];
+      const [min, max] = own.some((v) => (v ?? null) !== null) ? [null, null] : [num(m.min_rate), num(m.max_rate)];
       if ((min !== null && b.rate < min) || (max !== null && b.rate > max)) {
         throw ApiError.validation([{ field: 'rate', message: `दर ${min} ते ${max} दरम्यान असावा (शासन मर्यादा)` }]);
       }
-      const q = db('gp_tax_rates').where({ grampanchayat_id: gpId, period_id: b.periodId, milkat_type_id: b.milkatTypeId }).whereNull('deleted_at');
-      if (exclude) q.whereNot('id', exclude);
-      if (await q.first('id')) throw ApiError.conflict('Exists', [{ field: 'milkatTypeId', message: 'या कालावधीसाठी या मिळकत प्रकाराचा दर आधीच आहे' }]);
+      if (await others.where('milkat_type_id', b.milkatTypeId).first('id')) throw ApiError.conflict('Exists', [{ field: 'milkatTypeId', message: 'या कालावधीसाठी या मिळकत प्रकाराचा दर आधीच आहे' }]);
     },
-    option: (r) => ({ id: r.id, label: `${r.m_name} — ${num(r.rate)}` }),
+    option: (r) => ({ id: r.id, label: `${r.label || r.m_name} — ${num(r.rate)}` }),
     refs: [],
   },
   {
@@ -176,31 +204,40 @@ const DEFS = [
     perm: C.PERM.rrRates,
     table: 'gp_rr_rates',
     noun: 'रेडीरेकनर दर',
-    join: (qb) => qb.join('financial_years as f', 'f.id', 'x.financial_year_id').join('m_readyreckoner_part_types as pt', 'pt.id', 'x.part_type_id'),
+    join: (qb) => qb.join('financial_years as f', 'f.id', 'x.financial_year_id').leftJoin('m_readyreckoner_part_types as pt', 'pt.id', 'x.part_type_id'),
     extraSelect: ['f.label as f_label', 'pt.name as pt_name'],
-    body: z.object({
-      financialYearId: id('आर्थिक वर्ष निवडा'),
-      partTypeId: id('रेडीरेकनर प्रमाणे भाग/उपविभाग निवडा'),
-      landType: oneOf(C.LAND_TYPES, 'जमिनीचा प्रकार निवडा'),
-      annualRate: money('वार्षिक मूल्य दर आवश्यक'),
-    }),
-    cols: (b) => ({ financial_year_id: b.financialYearId, part_type_id: b.partTypeId, land_type: b.landType, annual_rate: b.annualRate }),
+    // label, minRate, maxRate, gpRate = the village's own "जमिन" table; the assessment uses annualRate
+    body: z
+      .object({
+        financialYearId: id('आर्थिक वर्ष निवडा'),
+        label: keepOr(z.string().trim().max(150)),
+        partTypeId: optId,
+        landType: oneOf(C.LAND_TYPES, 'जमिनीचा प्रकार निवडा'),
+        annualRate: money('वार्षिक मूल्य दर आवश्यक'),
+        minRate: keepRate, maxRate: keepRate, gpRate: keepRate,
+      })
+      .refine((b) => b.partTypeId || b.label, { path: ['partTypeId'], message: 'रेडीरेकनर प्रमाणे भाग/उपविभाग निवडा' })
+      .refine(...limitsInOrder),
+    cols: (b) => ({ financial_year_id: b.financialYearId, part_type_id: b.partTypeId, label: b.label, land_type: b.landType, annual_rate: b.annualRate, min_rate: b.minRate, max_rate: b.maxRate, gp_rate: b.gpRate }),
     toApi: (r) => ({
-      id: r.id, financialYearId: r.financial_year_id, financialYear: r.f_label, partTypeId: r.part_type_id, partType: r.pt_name,
-      landType: r.land_type, landTypeLabel: C.labelOf(C.LAND_TYPES, r.land_type), annualRate: num(r.annual_rate), ...audit(r),
+      id: r.id, financialYearId: r.financial_year_id, financialYear: r.f_label, partTypeId: r.part_type_id, label: r.label, partType: r.label || r.pt_name,
+      landType: r.land_type, landTypeLabel: C.labelOf(C.LAND_TYPES, r.land_type), annualRate: num(r.annual_rate),
+      minRate: num(r.min_rate), maxRate: num(r.max_rate), gpRate: num(r.gp_rate), ...audit(r),
     }),
-    search: ['pt.name', 'f.label'],
+    search: ['pt.name', 'f.label', 'x.label'],
     sort: { id: 'x.id', financialYear: 'f.label', partType: 'pt.name', annualRate: 'x.annual_rate' },
     defaultSort: 'f.label',
+    filters: { financialYearId: optionalId },
+    applyFilters: (qb, q) => q.financialYearId && qb.where('x.financial_year_id', q.financialYearId),
     check: async (gpId, b, exclude) => {
       if (!(await db('financial_years').where('id', b.financialYearId).first('id'))) throw ApiError.validation([{ field: 'financialYearId', message: 'आर्थिक वर्ष अस्तित्वात नाही' }]);
-      if (!(await db('m_readyreckoner_part_types').whereNull('deleted_at').where('id', b.partTypeId).first('id'))) throw ApiError.validation([{ field: 'partTypeId', message: 'भाग/उपविभाग अस्तित्वात नाही' }]);
-      const q = db('gp_rr_rates').where({ grampanchayat_id: gpId, financial_year_id: b.financialYearId, part_type_id: b.partTypeId, land_type: b.landType }).whereNull('deleted_at');
+      if (b.partTypeId && !(await db('m_readyreckoner_part_types').whereNull('deleted_at').where('id', b.partTypeId).first('id'))) throw ApiError.validation([{ field: 'partTypeId', message: 'भाग/उपविभाग अस्तित्वात नाही' }]);
+      const q = db('gp_rr_rates').where({ grampanchayat_id: gpId, financial_year_id: b.financialYearId, land_type: b.landType, ...(b.partTypeId ? { part_type_id: b.partTypeId } : { label: b.label }) }).whereNull('deleted_at');
       if (exclude) q.whereNot('id', exclude);
       if (await q.first('id')) throw ApiError.conflict('Exists', [{ field: 'partTypeId', message: 'या वर्षासाठी हा दर आधीच नोंदवलेला आहे' }]);
     },
     // e.g. "2026-27 जमिनीचे वार्षिक मूल्य दर — गावठाण" (the old "मालमत्ता कर प्रकार" dropdown)
-    option: (r) => ({ id: r.id, label: `${r.f_label} ${C.labelOf(C.LAND_TYPES, r.land_type)} — ${r.pt_name}`, annualRate: num(r.annual_rate), partTypeId: r.part_type_id }),
+    option: (r) => ({ id: r.id, label: `${r.f_label} ${C.labelOf(C.LAND_TYPES, r.land_type)} — ${r.label || r.pt_name}`, annualRate: num(r.annual_rate), partTypeId: r.part_type_id }),
     refs: [['properties', 'rr_rate_id']],
   },
   {
@@ -1485,6 +1522,31 @@ const TENDER_STATUS = [
   { value: 'awarded', label: 'मंजूर (कार्यारंभ)' },
   { value: 'cancelled', label: 'रद्द' },
 ];
+const SCHEME_TYPES = [
+  { value: 'central', label: 'केंद्र' },
+  { value: 'state', label: 'राज्य' },
+  { value: 'own', label: 'स्वनिधी' },
+];
+const FUND_TYPES = [
+  { value: 'untied', label: 'अबंधित निधी' },
+  { value: 'tied', label: 'बंधित निधी' },
+];
+const WORK_FOR = [
+  { value: 'public', label: 'सार्वजनिक' },
+  { value: 'women', label: 'महिला' },
+  { value: 'youth', label: 'युवक' },
+  { value: 'children', label: 'बालक' },
+  { value: 'disabled', label: 'दिव्यांग' },
+  { value: 'senior', label: 'ज्येष्ठ नागरिक' },
+  { value: 'men', label: 'पुरुष' },
+  { value: 'other', label: 'इतर' },
+];
+const WORK_OUTPUTS = [
+  { value: 'asset', label: 'मालमत्ता निर्माण होणार' },
+  { value: 'no_asset', label: 'मालमत्ता निर्माण होणार नाही' },
+];
+const optOf = (list) => z.preprocess(blank, z.enum(C.values(list)).optional()).transform((v) => v ?? null);
+const optFile = z.preprocess(blank, z.string().regex(FILE_NAME, 'फाईल पुन्हा निवडा').optional()).transform((v) => v ?? null);
 const workLabel = (r) => `${r.work_sr}. ${r.work_name}`;
 const workJoin = (qb) => qb.join('n20_works as wk', 'wk.id', 'x.work_id');
 const WORK_COLS = ['wk.sr_no as work_sr', 'wk.name as work_name'];
@@ -1507,15 +1569,32 @@ DEFS.push(
     body: z.object({
       category: oneOf(WORK_CATEGORIES, 'कामाचा प्रकार निवडा'),
       name: reqStr(255, 'कामाचे नाव आवश्यक'),
+      schemeType: optOf(SCHEME_TYPES),
+      schemeName: optStr(200),
+      component: optStr(150),
+      fundType: optOf(FUND_TYPES),
+      details: optStr(2000),
+      beneficiary: optOf(WORK_FOR),
+      startDate: optDate,
+      durationText: optStr(60),
+      estimatedCost: optMoney,
+      output: optOf(WORK_OUTPUTS),
       remarks: optStr(255),
     }),
-    cols: (b) => ({ category: b.category, name: b.name, remarks: b.remarks }),
-    toApi: (r) => ({ id: r.id, srNo: r.sr_no, category: r.category, categoryLabel: C.labelOf(WORK_CATEGORIES, r.category), name: r.name, remarks: r.remarks, ...audit(r) }),
+    cols: (b) => ({
+      category: b.category, name: b.name, scheme_type: b.schemeType, scheme_name: b.schemeName, component: b.component, fund_type: b.fundType, details: b.details,
+      beneficiary: b.beneficiary, start_date: b.startDate, duration_text: b.durationText, estimated_cost: b.estimatedCost, output: b.output, remarks: b.remarks,
+    }),
+    toApi: (r) => ({
+      id: r.id, srNo: r.sr_no, category: r.category, categoryLabel: C.labelOf(WORK_CATEGORIES, r.category), name: r.name, schemeType: r.scheme_type, schemeTypeLabel: C.labelOf(SCHEME_TYPES, r.scheme_type),
+      schemeName: r.scheme_name, component: r.component, fundType: r.fund_type, details: r.details, beneficiary: r.beneficiary, startDate: r.start_date, durationText: r.duration_text,
+      estimatedCost: num(r.estimated_cost), output: r.output, remarks: r.remarks, ...audit(r),
+    }),
     search: ['x.name', 'x.remarks'],
     sort: { id: 'x.id', srNo: 'x.sr_no', name: 'x.name' },
     defaultSort: 'x.sr_no',
     option: (r) => ({ id: r.id, label: `${r.sr_no}. ${r.name}` }),
-    refs: [['n20_estimates', 'work_id'], ['n20_tenders', 'work_id'], ['n20_measurements', 'work_id'], ['n20_bills', 'work_id']],
+    refs: [['n20_estimates', 'work_id'], ['n20_tenders', 'work_id'], ['n20_measurements', 'work_id'], ['n20_bills', 'work_id'], ['work_approvals', 'work_id'], ['work_status', 'work_id'], ['work_payments', 'work_id']],
   },
   {
     path: 'n20-contractors',
@@ -1531,9 +1610,13 @@ DEFS.push(
       email: z.preprocess(blank, z.string().trim().toLowerCase().email('ई-मेल योग्य नाही').max(150).optional()).transform((v) => v ?? null),
       pan: z.preprocess(blank, z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'पॅन क्रमांक योग्य नाही (उदा. ABCDE1234F)').optional()).transform((v) => v ?? null),
       gstin: z.preprocess(blank, z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'जीएसटी क्रमांक योग्य नाही (१५ अक्षरे)').optional()).transform((v) => v ?? null),
+      aadhaar: z.preprocess(blank, z.string().trim().regex(/^\d{12}$/, 'आधार क्रमांक १२ अंकी').optional()).transform((v) => v ?? null),
+      bankName: optStr(150),
+      accountNo: z.preprocess(blank, z.string().trim().regex(/^\d{6,30}$/, 'खाते क्रमांक फक्त अंकात लिहा').optional()).transform((v) => v ?? null),
+      ifsc: z.preprocess(blank, z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC कोड योग्य नाही (उदा. SBIN0001234)').optional()).transform((v) => v ?? null),
     }),
-    cols: (b) => ({ category: b.category, name: b.name, address: b.address, licence_no: b.licenceNo, mobile: b.mobile, email: b.email, pan: b.pan, gstin: b.gstin }),
-    toApi: (r) => ({ id: r.id, category: r.category, categoryLabel: C.labelOf(CONTRACTOR_CATEGORIES, r.category), name: r.name, address: r.address, licenceNo: r.licence_no, mobile: r.mobile, email: r.email, pan: r.pan, gstin: r.gstin, ...audit(r) }),
+    cols: (b) => ({ category: b.category, name: b.name, address: b.address, licence_no: b.licenceNo, mobile: b.mobile, email: b.email, pan: b.pan, gstin: b.gstin, aadhaar: b.aadhaar, bank_name: b.bankName, account_no: b.accountNo, ifsc: b.ifsc }),
+    toApi: (r) => ({ id: r.id, category: r.category, categoryLabel: C.labelOf(CONTRACTOR_CATEGORIES, r.category), name: r.name, address: r.address, licenceNo: r.licence_no, mobile: r.mobile, email: r.email, pan: r.pan, gstin: r.gstin, aadhaar: r.aadhaar, bankName: r.bank_name, accountNo: r.account_no, ifsc: r.ifsc, ...audit(r) }),
     search: ['x.name', 'x.mobile', 'x.licence_no', 'x.pan', 'x.gstin'],
     sort: { id: 'x.id', name: 'x.name' },
     defaultSort: 'x.name',
@@ -1543,7 +1626,7 @@ DEFS.push(
       if (await q.first('id')) throw ApiError.conflict('Exists', [{ field: 'licenceNo', message: 'हा परवाना क्रमांक आधीच नोंदवलेला आहे' }]);
     },
     option: (r) => ({ id: r.id, label: `${r.name} (${r.licence_no})` }),
-    refs: [['n20_tenders', 'contractor_id']],
+    refs: [['n20_tenders', 'contractor_id'], ['work_payments', 'contractor_id']],
   },
   {
     path: 'n20-estimates',
@@ -1619,6 +1702,10 @@ DEFS.push(
         agreementDate: optDate,
         workOrderDate: optDate,
         completionMonths: z.preprocess(blank, z.coerce.number().int().min(1, 'किमान १ महिना').max(120).optional()).transform((v) => v ?? null),
+        entryDate: optDate,
+        openingAuthority: optStr(150),
+        emdAmount: optMoney,
+        orderFile: optFile,
         remarks: optStr(255),
       })
       .superRefine((b, ctx) => {
@@ -1635,13 +1722,14 @@ DEFS.push(
       return {
         work_id: b.workId, tender_no: b.tenderNo, notice_date: b.noticeDate, opening_date: b.openingDate, status: b.status,
         contractor_id: won ? b.contractorId : null, accepted_amount: won ? b.acceptedAmount : null, agreement_no: won ? b.agreementNo : null, agreement_date: won ? b.agreementDate : null,
-        work_order_date: won ? b.workOrderDate : null, completion_months: won ? b.completionMonths : null, remarks: b.remarks,
+        work_order_date: won ? b.workOrderDate : null, completion_months: won ? b.completionMonths : null, order_file: won ? b.orderFile : null,
+        entry_date: b.entryDate, opening_authority: b.openingAuthority, emd_amount: b.emdAmount, remarks: b.remarks,
       };
     },
     toApi: (r) => ({
       id: r.id, workId: r.work_id, work: workLabel(r), tenderNo: r.tender_no, noticeDate: r.notice_date, openingDate: r.opening_date, status: r.status, statusLabel: C.labelOf(TENDER_STATUS, r.status),
       contractorId: r.contractor_id, contractor: r.contractor_name, acceptedAmount: r.accepted_amount === null ? null : num(r.accepted_amount), agreementNo: r.agreement_no, agreementDate: r.agreement_date,
-      workOrderDate: r.work_order_date, completionMonths: r.completion_months, remarks: r.remarks, ...audit(r),
+      workOrderDate: r.work_order_date, completionMonths: r.completion_months, entryDate: r.entry_date, openingAuthority: r.opening_authority, emdAmount: num(r.emd_amount), orderFile: r.order_file, remarks: r.remarks, ...audit(r),
     }),
     search: ['wk.name', 'x.tender_no', 'ct.name', 'x.agreement_no'],
     sort: { id: 'x.id', noticeDate: 'x.notice_date', work: 'wk.name' },
@@ -2983,6 +3071,9 @@ DEFS.push({
   adv.refs = [...(adv.refs || []), ['n32_recoveries', 'advance_id']];
 }
 
+/* registers of the old panel, described field by field (gpRegisters.js) */
+DEFS.push(...require('./gpRegisters').DEFS);
+
 /* ------------------------------------------------------------------ */
 /* router factory                                                      */
 /* ------------------------------------------------------------------ */
@@ -3039,6 +3130,8 @@ function masterRouter(def) {
     ok(res, rows.map(def.option));
   });
 
+  if (def.summary) router.get('/summary', allow(def.perm, 'list'), async (req, res) => ok(res, (await def.summary(req.gp.id)).map(([label, value, unit]) => ({ label, value, unit }))));
+
   router.get('/:id', allow(def.perm, 'view'), validate({ params: idParam }), async (req, res) => {
     const r = await getOne(req.gp.id, req.valid.params.id);
     ok(res, { ...def.toApi(r), ...(def.toDetail ? def.toDetail(r) : {}) });
@@ -3052,7 +3145,7 @@ function masterRouter(def) {
       const extra = {};
       if (def.autoNo) {
         await serialLock(trx, `${def.table}:${req.gp.id}`);
-        const last = await trx(def.table).where('grampanchayat_id', req.gp.id).modify(forUpdateMysql).max(`${def.autoNo} as m`).first();
+        const last = await trx(def.table).where({ grampanchayat_id: req.gp.id, ...Object.fromEntries((def.autoNoBy || []).map(([col, name]) => [col, b[name]])) }).modify(forUpdateMysql).max(`${def.autoNo} as m`).first();
         extra[def.autoNo] = (last?.m || 0) + 1;
       }
       const rowId = await insertId(trx(def.table).insert({ ...def.cols(b), ...extra, ...(viaApp ? AE.createdCols(req) : {}), grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
@@ -3100,4 +3193,4 @@ function mountMasters(router) {
   for (const def of DEFS) router.use(`/n8/${def.path}`, masterRouter(def));
 }
 
-module.exports = { mountMasters, mustExist, DEFS, periodLabel };
+module.exports = { mountMasters, mustExist, DEFS, periodLabel, periodOptionLabel };

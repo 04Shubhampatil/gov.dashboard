@@ -14,7 +14,7 @@ const { numSql } = require('../../db/dialect');
  * नमुना ९ — वार्षिक कर मागणी (annual tax demand) of each नमुना ८ property.
  *
  * Generation (Auto generation request) for a financial year, per active property without a demand:
- *   current  = नमुना ८ assessed tax (building tax net of exemption, health, light, water, open plot)
+ *   current  = नमुना ८ assessed tax per head (building, health, light, water, open plot), each net of the exemption
  *   arrears  = last year's demand per head minus what was collected on it (नमुना १०)
  *   penalty  = last year's unpaid penalty + notice fee carried as arrears penalty
  * Penalty, notice fee and discount of the year are then set by the gram sevak (as in the legacy form).
@@ -147,6 +147,24 @@ router.get('/generate/preview', allow(C.PERM.n9Generate, 'list'), validate({ que
   ok(res, { properties: Number(props), existing: Number(done) });
 });
 
+/**
+ * Current tax per head (paise) from a नमुना ८ property. The करातून सूट is taken off every head in proportion,
+ * as नमुना ८ takes it off the whole tax, so the heads always add up to the property's total tax.
+ */
+function currentHeads(p) {
+  const heads = { building: P(p.building_tax), health: P(p.health_tax), light: P(p.light_tax), water: P(p.water_tax), open_land: P(p.open_land_tax) };
+  let gross = Object.values(heads).reduce((s, x) => s + x, 0);
+  let cut = Math.min(P(p.exemption_amount), gross);
+  for (const h of Object.keys(heads)) {
+    const amount = heads[h];
+    const off = gross ? Math.round((cut * amount) / gross) : 0;
+    heads[h] = amount - off;
+    gross -= amount;
+    cut -= off;
+  }
+  return heads;
+}
+
 /** Auto generation: raise this year's demand for every active property that has none yet. */
 router.post('/generate', allow(C.PERM.n9Generate, 'create'), validate({ body: z.object({ financialYearId: fyQuery.shape.financialYearId }) }), async (req, res) => {
   const gpId = req.gp.id;
@@ -170,13 +188,7 @@ router.post('/generate', allow(C.PERM.n9Generate, 'create'), validate({ body: z.
 
     const rows = props.map((p) => {
       const row = { grampanchayat_id: gpId, property_id: p.id, financial_year_id: fyId, created_by: req.user.id, updated_by: req.user.id };
-      const current = {
-        building: Math.max(0, P(p.building_tax) - P(p.exemption_amount)),
-        health: P(p.health_tax),
-        light: P(p.light_tax),
-        water: P(p.water_tax),
-        open_land: P(p.open_land_tax),
-      };
+      const current = currentHeads(p);
       const pd = prevBy[p.id];
       const g = (pd && prevGot[pd.id]) || {};
       for (const h of H) {
@@ -276,6 +288,7 @@ router.delete('/demands/:id', allow(C.PERM.n9Demand, 'delete'), validate({ param
   const d = await db('n9_demands').where({ id, grampanchayat_id: req.gp.id }).first('id');
   if (!d) throw ApiError.notFound('कर मागणी सापडली नाही');
   if (await db('n10_receipts').where('demand_id', id).first('id')) throw ApiError.conflict('या मागणीवर पावत्या आहेत; हटवता येणार नाही');
+  if (await db('n9_notice_items').where('demand_id', id).first('id')) throw ApiError.conflict('या मागणीवर नोटीस / जप्ती अधिपत्र काढलेले आहे; आधी ते हटवा');
   await db('n9_demands').where('id', id).del();
   ok(res, {}, undefined, 'Deleted');
 });
@@ -309,5 +322,7 @@ router.get(
 router.get('/bills', allow(C.PERM.n9Bill, 'list'), validate({ query: fyQuery }), async (req, res) => {
   ok(res, { gp: req.gp, rows: await reportRows(req.gp.id, req.valid.query) });
 });
+
+router.use('/notices', require('./n9.notices')({ reportRows, collectedFor, demandTotalP }));
 
 module.exports = { router, collectedFor, shapeDemand, demandTotalP, P, R, EXTRA, getDemand };

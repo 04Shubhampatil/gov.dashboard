@@ -1,6 +1,12 @@
+import { OPEN_END, slabText } from '../utils/lightHealthSheet';
+import { LAND_TYPES, NAL_SIZES, WATER_TYPES } from './rateLists';
+import { GP_REGISTERS } from './gpRegisters';
+
+export { LAND_TYPES, NAL_SIZES, WATER_TYPES };
+
 /**
  * Village (gram panchayat) masters of नमुना ८, rendered by pages/egram/GpMasterPage.jsx.
- * Field types: text | int | decimal | date | select. A select takes static `options` or a `source`
+ * Field types: text | textarea | int | decimal | date | file | select. A select takes static `options` or a `source`
  * loaded by the page: periods | milkatTypes | financialYears | partTypes.
  * `module` is the legacy privilege key used for the page and its row actions.
  */
@@ -11,24 +17,6 @@ export const PERIOD_CAUSES = [
   { value: 'kirkol', label: 'किरकोळ मागणी कालावधी' },
   { value: 'panipatti', label: 'पाणीपट्टी कालावधी' },
   { value: 'daridrya', label: 'दारीद्र्यरेषा यादी कालावधी' },
-];
-export const LAND_TYPES = [
-  { value: 'land', label: 'जमिनीचे वार्षिक मूल्य दर' },
-  { value: 'building', label: 'इमारतीचे वार्षिक मूल्य दर' },
-  { value: 'office', label: 'ऑफिस वार्षिक मूल्य दर' },
-  { value: 'shop', label: 'दुकान वार्षिक मूल्य दर' },
-  { value: 'industrial', label: 'औद्योगिक वार्षिक मूल्य दर' },
-];
-export const WATER_TYPES = [
-  { value: 'general', label: 'सामान्य पाणीपट्टी' },
-  { value: 'none', label: 'वापर नाही' },
-  { value: 'special_domestic', label: 'विशेष पाणीपट्टी (घरगुती)' },
-  { value: 'special_commercial', label: 'विशेष पाणीपट्टी (बिगर घरगुती)' },
-];
-export const NAL_SIZES = [
-  { value: 'half', label: '१/२ इंच' },
-  { value: 'three_quarter', label: '३/४ इंच' },
-  { value: 'one', label: '१ इंच' },
 ];
 export const TAX_TYPES = [
   { value: 'arogya', label: 'आरोग्य कर' },
@@ -128,27 +116,31 @@ export const GP_MASTERS = {
   'tax-rates': {
     title: 'मिळकत कर दर माहिती',
     subtitle: 'Property tax rates',
-    description: 'शासनाने ठरवलेल्या किमान-कमाल मर्यादेत ग्रा.पं.ने ठरवलेला दर (प्रति ₹१००० भांडवली मूल्य)',
+    description: 'ग्रा.पं.ने ठरवलेला कर दर (प्रति ₹१००० भांडवली मूल्य)',
+    asSheet: true, // the list is shown as the village's printed table (`table` of its sheet, components/egram/RateSheetTable.jsx)
     module: 'legacy-53',
     addLabel: 'मिळकत कर दर जोडा',
     filterSource: 'periods',
     nameOf: (r) => r.milkatType,
     fields: [
       { name: 'periodId', label: 'कालावधी', type: 'select', source: 'periods', required: true, wide: true },
-      { name: 'milkatTypeId', label: 'मिळकत कर प्रकार', type: 'select', source: 'milkatTypes', required: true, wide: true },
+      { name: 'label', label: 'तक्त्यातील नाव', type: 'text', max: 150, wide: true, hint: 'रिकामे ठेवल्यास खाली निवडलेल्या मिळकत प्रकाराचे नाव दिसेल' },
+      { name: 'milkatTypeId', label: 'मिळकत कर प्रकार', type: 'select', source: 'milkatTypes', wide: true, hint: (v) => (v.milkatTypeId ? '' : 'निवडला नाही तर हा दर मालमत्तेच्या कर हिशेबात वापरला जाणार नाही') },
+      { name: 'minRate', label: 'किमान दर', type: 'decimal' },
+      { name: 'maxRate', label: 'कमाल दर', type: 'decimal' },
       {
         name: 'rate',
-        label: 'ग्रा.पं.ने ठरवलेला दर',
+        label: 'ग्रा.पं.कर दर',
         type: 'decimal',
         required: true,
         hint: (v, src) => {
           const m = src.milkatTypes?.find((x) => String(x.value) === String(v.milkatTypeId));
-          return m ? `शासन मर्यादा: किमान ${m.minRate ?? '—'} · कमाल ${m.maxRate ?? '—'}` : 'आधी मिळकत प्रकार निवडा';
+          return m && !v.minRate && !v.maxRate ? `किमान-कमाल रिकामे असल्याने शासन मर्यादा लागू: ${m.minRate ?? '—'} ते ${m.maxRate ?? '—'}` : '';
         },
       },
       {
         name: 'constructionRate',
-        label: 'बांधकाम दर (₹ प्रति चौ.मी.)',
+        label: 'रेडीरेकनर दर / बांधकाम दर (₹ प्रति चौ.मी.)',
         type: 'decimal',
         hint: (v, src) => {
           const m = src.milkatTypes?.find((x) => String(x.value) === String(v.milkatTypeId));
@@ -156,33 +148,26 @@ export const GP_MASTERS = {
         },
       },
     ],
-    columns: [
-      { header: 'कालावधी', key: 'period' },
-      { header: 'मिळकत कर प्रकार', key: 'milkatType', sortKey: 'milkatType', strong: true },
-      { header: 'किमान दर', key: 'minRate', align: 'right' },
-      { header: 'कमाल दर', key: 'maxRate', align: 'right' },
-      { header: 'ग्रा.पं.ने ठरवलेला दर', key: 'rate', sortKey: 'rate', align: 'right', strong: true },
-      { header: 'बांधकाम दर', key: 'constructionRate', align: 'right', render: (r) => (r.constructionRate === null ? `${rupee(r.defaultConstructionRate)} (शासन)` : rupee(r.constructionRate)) },
-    ],
   },
   'rr-rates': {
     title: 'रेडिरेकनर दर माहिती',
     subtitle: 'Ready reckoner rates',
     description: 'जमीन / इमारतीचे वार्षिक मूल्य दर (₹ प्रति चौ.मी.)',
     module: 'legacy-55',
+    asSheet: true,
+    filterSource: 'financialYears',
+    filterKey: 'financialYearId',
     addLabel: 'रेडिरेकनर दर जोडा',
     nameOf: (r) => `${r.financialYear} ${r.partType}`,
     fields: [
       { name: 'financialYearId', label: 'आर्थिक वर्ष', type: 'select', source: 'financialYears', required: true },
-      { name: 'landType', label: 'जमिनीचा प्रकार', type: 'select', options: LAND_TYPES, required: true },
-      { name: 'partTypeId', label: 'रेडीरेकनर प्रमाणे भाग / उपविभाग', type: 'select', source: 'partTypes', required: true, wide: true },
-      { name: 'annualRate', label: 'वार्षिक मूल्य दर (₹ प्रति चौ.मी.)', type: 'decimal', required: true },
-    ],
-    columns: [
-      { header: 'आर्थिक वर्ष', key: 'financialYear', sortKey: 'financialYear' },
-      { header: 'रेडीरेकनर प्रमाणे भाग/उपविभाग', key: 'partType', sortKey: 'partType', strong: true },
-      { header: 'जमिनीचा प्रकार', key: 'landTypeLabel' },
-      { header: 'वार्षिक मूल्य दर', key: 'annualRate', sortKey: 'annualRate', align: 'right', render: (r) => rupee(r.annualRate) },
+      { name: 'landType', label: 'मूल्याचा प्रकार', type: 'select', options: LAND_TYPES, required: true, initial: 'land' },
+      { name: 'label', label: 'जमिन प्रकार (तक्त्यातील नाव)', type: 'text', max: 150, wide: true, hint: 'रिकामे ठेवल्यास खाली निवडलेल्या भागाचे नाव दिसेल' },
+      { name: 'partTypeId', label: 'रेडीरेकनर प्रमाणे भाग / उपविभाग', type: 'select', source: 'partTypes', wide: true },
+      { name: 'annualRate', label: 'रेडीरेकनर दर (₹ प्रति चौ.मी.)', type: 'decimal', required: true },
+      { name: 'gpRate', label: 'ग्रा.पं.कर दर', type: 'decimal' },
+      { name: 'minRate', label: 'किमान दर', type: 'decimal' },
+      { name: 'maxRate', label: 'कमाल दर', type: 'decimal' },
     ],
   },
   'water-rates': {
@@ -218,12 +203,12 @@ export const GP_MASTERS = {
     module: 'legacy-52',
     addLabel: 'कर दर जोडा',
     filterSource: 'periods',
-    nameOf: (r) => `${r.taxTypeLabel} ${r.fromSqft}-${r.toSqft}`,
+    nameOf: (r) => `${r.taxTypeLabel} ${slabText(r.fromSqft, r.toSqft)}`,
     fields: [
       { name: 'periodId', label: 'कालावधी', type: 'select', source: 'periods', required: true, wide: true },
       { name: 'taxType', label: 'कर प्रकार', type: 'select', options: TAX_TYPES, required: true, wide: true },
       { name: 'fromSqft', label: 'क्षेत्रफळ पासून (चौ.फू.)', type: 'int', required: true },
-      { name: 'toSqft', label: 'क्षेत्रफळ पर्यंत (चौ.फू.)', type: 'int', required: true },
+      { name: 'toSqft', label: 'क्षेत्रफळ पर्यंत (चौ.फू.)', type: 'int', required: true, hint: `शेवटच्या टप्प्यासाठी ("च्यापुढे") ${OPEN_END} लिहा` },
       { name: 'minRate', label: 'किमान दर (₹)', type: 'decimal' },
       { name: 'maxRate', label: 'कमाल दर (₹)', type: 'decimal' },
       { name: 'rate', label: 'ग्रा.पं. ठरवलेला दर (₹)', type: 'decimal', required: true },
@@ -232,7 +217,7 @@ export const GP_MASTERS = {
     ],
     columns: [
       { header: 'कर प्रकार', key: 'taxTypeLabel', sortKey: 'taxType', strong: true },
-      { header: 'क्षेत्रफळ (चौ.फू.)', key: 'fromSqft', sortKey: 'fromSqft', render: (r) => `${r.fromSqft} ते ${r.toSqft}` },
+      { header: 'क्षेत्रफळ (चौ.फू.)', key: 'fromSqft', sortKey: 'fromSqft', render: (r) => slabText(r.fromSqft, r.toSqft) },
       { header: 'किमान', key: 'minRate', align: 'right', render: (r) => rupee(r.minRate) },
       { header: 'कमाल', key: 'maxRate', align: 'right', render: (r) => rupee(r.maxRate) },
       { header: 'ग्रा.पं. ठरवलेला दर', key: 'rate', sortKey: 'rate', align: 'right', render: (r) => rupee(r.rate) },
@@ -1217,12 +1202,24 @@ export const GP_MASTERS = {
     fields: [
       { name: 'category', label: 'कामाचा प्रकार', type: 'select', required: true, options: [{ value: 'construction', label: 'नवीन बांधकाम' }, { value: 'repair', label: 'दुरुस्ती' }, { value: 'road', label: 'रस्ता' }, { value: 'water', label: 'पाणीपुरवठा' }, { value: 'building', label: 'इमारत' }, { value: 'other', label: 'इतर' }] },
       { name: 'name', label: 'कामाचे नाव', type: 'text', required: true, max: 255, wide: true },
+      { name: 'schemeType', label: 'योजना प्रकार', type: 'select', options: [{ value: 'central', label: 'केंद्र' }, { value: 'state', label: 'राज्य' }, { value: 'own', label: 'स्वनिधी' }] },
+      { name: 'schemeName', label: 'योजनेचे नाव', type: 'text', max: 200 },
+      { name: 'component', label: 'घटक', type: 'text', max: 150 },
+      { name: 'fundType', label: 'निधी प्रकार', type: 'select', options: [{ value: 'untied', label: 'अबंधित निधी' }, { value: 'tied', label: 'बंधित निधी' }] },
+      { name: 'beneficiary', label: 'काम कोणासाठी', type: 'select', options: [{ value: 'public', label: 'सार्वजनिक' }, { value: 'women', label: 'महिला' }, { value: 'youth', label: 'युवक' }, { value: 'children', label: 'बालक' }, { value: 'disabled', label: 'दिव्यांग' }, { value: 'senior', label: 'ज्येष्ठ नागरिक' }, { value: 'men', label: 'पुरुष' }, { value: 'other', label: 'इतर' }] },
+      { name: 'output', label: 'कामातून निर्मिती', type: 'select', options: [{ value: 'asset', label: 'मालमत्ता निर्माण होणार' }, { value: 'no_asset', label: 'मालमत्ता निर्माण होणार नाही' }] },
+      { name: 'startDate', label: 'सुरू करण्याचा दिनांक', type: 'date' },
+      { name: 'durationText', label: 'कालावधी', type: 'text', max: 60 },
+      { name: 'estimatedCost', label: 'अंदाजित खर्च (₹)', type: 'decimal' },
+      { name: 'details', label: 'कामाचा तपशील', type: 'textarea', max: 1000, wide: true },
       { name: 'remarks', label: 'शेरा', type: 'text', max: 255, wide: true },
     ],
     columns: [
       { header: 'क्र.', key: 'srNo', sortKey: 'srNo' },
       { header: 'कामाचा प्रकार', key: 'categoryLabel' },
       { header: 'कामाचे नाव', key: 'name', sortKey: 'name', strong: true },
+      { header: 'योजना', key: 'schemeName' },
+      { header: 'सुरू दिनांक', key: 'startDate', date: true },
       { header: 'शेरा', key: 'remarks' },
     ],
   },
@@ -1242,6 +1239,10 @@ export const GP_MASTERS = {
       { name: 'email', label: 'ई मेल', type: 'text', max: 150, inputMode: 'email' },
       { name: 'pan', label: 'पॅन क्रमांक', type: 'text', max: 10 },
       { name: 'gstin', label: 'जीएसटी क्रमांक', type: 'text', max: 15 },
+      { name: 'aadhaar', label: 'आधार क्रमांक', type: 'text', digits: 12, inputMode: 'numeric' },
+      { name: 'bankName', label: 'बँकेचे नाव', type: 'text', max: 150 },
+      { name: 'accountNo', label: 'बँक खाते क्रमांक', type: 'text', max: 30 },
+      { name: 'ifsc', label: 'IFSC कोड', type: 'text', max: 11 },
     ],
     columns: [
       { header: 'ठेकेदार प्रकार', key: 'categoryLabel' },
@@ -1309,12 +1310,16 @@ export const GP_MASTERS = {
       { name: 'status', label: 'स्थिती', type: 'select', required: true, options: [{ value: 'open', label: 'प्रक्रियेत' }, { value: 'awarded', label: 'मंजूर (कार्यारंभ)' }, { value: 'cancelled', label: 'रद्द' }] },
       { name: 'noticeDate', label: 'निविदा सूचना दिनांक', type: 'date', required: true },
       { name: 'openingDate', label: 'निविदा उघडण्याचा दिनांक', type: 'date', required: true },
+      { name: 'entryDate', label: 'निविदा भरण्याचा दिनांक', type: 'date' },
+      { name: 'openingAuthority', label: 'निविदा उघडणारे अधिकारी', type: 'text', max: 150 },
+      { name: 'emdAmount', label: 'बयाणा रक्कम (₹)', type: 'decimal' },
       { name: 'contractorId', label: 'ठेकेदार', type: 'select', source: 'n20Contractors', wide: true, showIf: (v) => v.status === 'awarded' },
       { name: 'acceptedAmount', label: 'स्वीकृत रक्कम (₹)', type: 'decimal', showIf: (v) => v.status === 'awarded' },
       { name: 'completionMonths', label: 'काम पूर्ण करण्याची मुदत (महिने)', type: 'int', showIf: (v) => v.status === 'awarded' },
       { name: 'agreementNo', label: 'करारनामा क्रमांक', type: 'text', max: 60, showIf: (v) => v.status === 'awarded' },
       { name: 'agreementDate', label: 'करारनामा दिनांक', type: 'date', showIf: (v) => v.status === 'awarded' },
       { name: 'workOrderDate', label: 'कार्यारंभ आदेश दिनांक', type: 'date', showIf: (v) => v.status === 'awarded' },
+      { name: 'orderFile', label: 'कार्यारंभ आदेश (फाईल)', type: 'file', wide: true, showIf: (v) => v.status === 'awarded' },
       { name: 'remarks', label: 'शेरा', type: 'text', max: 255, wide: true },
     ],
     columns: [
@@ -1820,4 +1825,6 @@ export const GP_MASTERS = {
       { header: 'खाते', key: 'taxType' },
     ],
   },
+
+  ...GP_REGISTERS,
 };

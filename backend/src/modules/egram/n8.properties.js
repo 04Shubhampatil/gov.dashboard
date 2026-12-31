@@ -7,7 +7,7 @@ const { ok, created } = require('../../utils/response');
 const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/list');
 const { bool, num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
-const { mustExist, periodLabel } = require('./gpMasters');
+const { mustExist, periodLabel, periodOptionLabel } = require('./gpMasters');
 const { computeProperty } = require('./n8.tax');
 const C = require('./constants');
 const PF = require('./propertyFilters');
@@ -189,6 +189,8 @@ async function getProperty(gpId, propId) {
     nalHolderId: r.nal_holder_id,
     nalHolder: nameOf(r.nal_holder_id),
     remarks: r.remarks,
+    boja: r.boja,
+    certifiedAt: r.certified_at,
     manualLight: bool(r.manual_light),
     manualHealth: bool(r.manual_health),
     manualWater: bool(r.manual_water),
@@ -233,6 +235,41 @@ async function checkRefs(gpId, b, excludeId) {
   const dup = db('properties').where({ property_key: `${gpId}:${b.propertyNo}` });
   if (excludeId) dup.whereNot('id', excludeId);
   if (await dup.first('id')) throw ApiError.conflict('Property exists', [{ field: 'propertyNo', message: 'हा मालमत्ता क्रमांक आधीच नोंदवलेला आहे' }]);
+}
+
+/** Masters that must be filled before a property can be added on the website; rates are needed for the chosen period. */
+const MASTERS = [
+  { key: 'periods', table: 'gp_periods', label: 'कालावधी माहिती' },
+  { key: 'wards', table: 'gp_wards', label: 'वार्ड माहिती' },
+  { key: 'roads', table: 'gp_roads', label: 'रस्ते माहिती' },
+  { key: 'light-health-rates', table: 'gp_light_health_rates', label: 'आरोग्य व दिवाबत्ती कर माहिती', byPeriod: true },
+  { key: 'tax-rates', table: 'gp_tax_rates', label: 'मिळकत कर दर माहिती', byPeriod: true },
+  { key: 'water-rates', table: 'gp_water_rates', label: 'पाणीपट्टी कर', byPeriod: true },
+  { key: 'rr-rates', table: 'gp_rr_rates', label: 'रेडिरेकनर दर माहिती' },
+];
+
+/** [{ key, label, byPeriod, ready }] — ready = at least one active record. */
+const masterStatus = (gpId, periodId) =>
+  Promise.all(
+    MASTERS.map(async ({ key, table, label, byPeriod = false }) => {
+      const where = { grampanchayat_id: gpId, is_active: 1, ...(byPeriod ? { period_id: periodId } : {}) };
+      const ready = byPeriod && !periodId ? false : Boolean(await db(table).where(where).whereNull('deleted_at').first('id'));
+      return { key, label, byPeriod, ready };
+    }),
+  );
+
+/** Refuses a new property while a master is empty or a rate it needs is missing. */
+async function requireMasters(gpId, b, calc) {
+  const errors = [];
+  const missing = (await masterStatus(gpId, b.periodId)).filter((m) => !m.ready).map((m) => m.label);
+  if (missing.length) errors.push({ field: 'masters', message: `आधी हे मास्टर्स भरा: ${missing.join(', ')}` });
+  else if (calc.warnings.length) errors.push({ field: 'masters', message: calc.warnings.join('; ') });
+  if (!b.rrRateId) errors.push({ field: 'rrRateId', message: 'रेडीरेकनर दर निवडा' });
+  if (b.applyWater && !b.manualWater) {
+    if (!b.waterType) errors.push({ field: 'waterType', message: 'पाणीवापर प्रकार निवडा' });
+    if (b.waterType !== 'none' && !b.nalSize) errors.push({ field: 'nalSize', message: 'नळ व्यास निवडा' });
+  }
+  if (errors.length) throw ApiError.validation(errors, errors[0].message);
 }
 
 const propertyCols = (b, calc) => ({
@@ -280,6 +317,9 @@ const propertyCols = (b, calc) => ({
   total_tax: calc.totals.totalTax,
 });
 
+/** A changed property has to be certified again (मालमत्ता माहिती प्रमाणीकरण). */
+const UNCERTIFIED = { certified_at: null, certified_by: null };
+
 const floorCols = (propertyId, calc) =>
   calc.floors.map((f, i) => ({
     property_id: propertyId,
@@ -319,18 +359,18 @@ router.get('/options', allow(P, 'list'), async (req, res) => {
     live('gp_persons').orderBy('name').orderBy('id').select('id', 'name', 'mobile'),
     db('gp_rr_rates as x')
       .join('financial_years as f', 'f.id', 'x.financial_year_id')
-      .join('m_readyreckoner_part_types as pt', 'pt.id', 'x.part_type_id')
+      .leftJoin('m_readyreckoner_part_types as pt', 'pt.id', 'x.part_type_id')
       .where({ 'x.grampanchayat_id': gpId, 'x.is_active': 1 })
       .whereNull('x.deleted_at')
       .orderBy('f.label', 'desc')
-      .select('x.id', 'x.land_type', 'x.annual_rate', 'x.part_type_id', 'f.label', 'pt.name as pt_name'),
+      .select('x.id', 'x.land_type', 'x.annual_rate', 'x.part_type_id', 'f.label', db.raw('COALESCE(x.label, pt.name) as pt_name')),
     master('m_milkat_types').select('id', 'name', 'is_open_land'),
     master('m_malmatta_wapar').select('id', 'name', 'weightage'),
     master('m_kar_exempted_buildings').select('id', 'name', 'exempt_percentage'),
     master('m_readyreckoner_part_types').select('id', 'name'),
   ]);
   ok(res, {
-    periods: periods.map((p) => ({ value: p.id, label: `${periodLabel(p)} · ${C.labelOf(C.PERIOD_CAUSES, p.cause)}`, cause: p.cause })),
+    periods: periods.map((p, i, all) => ({ value: p.id, label: periodOptionLabel(p, i, all), cause: p.cause })),
     wards: wards.map((w) => ({ value: w.id, label: `${w.ward_no} · ${w.name}` })),
     roads: roads.map((r) => ({ value: r.id, label: r.name })),
     persons: persons.map((p) => ({ value: p.id, label: p.mobile ? `${p.name} (${p.mobile})` : p.name })),
@@ -343,6 +383,11 @@ router.get('/options', allow(P, 'list'), async (req, res) => {
     waterTypes: C.WATER_TYPES,
     nalSizes: C.NAL_SIZES,
   });
+});
+
+/** Which masters are still empty (checklist on the new-property form). */
+router.get('/masters', allow(P, 'list'), validate({ query: z.object({ periodId: optionalId }) }), async (req, res) => {
+  ok(res, await masterStatus(req.gp.id, req.valid.query.periodId));
 });
 
 /** Live preview of the tax for a draft; nothing is saved. */
@@ -395,6 +440,7 @@ router.post('/', allow(P, 'create'), validate({ body: saveSchema }), async (req,
   const b = req.valid.body;
   await checkRefs(req.gp.id, b);
   const calc = await computeProperty(req.gp, b);
+  if (!AE.isApp(req)) await requireMasters(req.gp.id, b, calc);
   const newId = await db.transaction(async (trx) => {
     const pid = await insertId(trx('properties').insert({
       ...propertyCols(b, calc),
@@ -417,7 +463,7 @@ router.put('/:id', allow(P, 'edit'), validate({ params: idParam, body: saveSchem
   await checkRefs(req.gp.id, b, propId);
   const calc = await computeProperty(req.gp, b);
   await db.transaction(async (trx) => {
-    await trx('properties').where('id', propId).update({ ...propertyCols(b, calc), property_key: `${req.gp.id}:${b.propertyNo}`, updated_by: req.user.id });
+    await trx('properties').where('id', propId).update({ ...propertyCols(b, calc), property_key: `${req.gp.id}:${b.propertyNo}`, ...UNCERTIFIED, updated_by: req.user.id });
     await trx('property_floors').where('property_id', propId).del();
     await trx('property_floors').insert(floorCols(propId, calc));
   });
@@ -438,3 +484,4 @@ router.delete('/:id', allow(P, 'delete'), validate({ params: idParam }), async (
 });
 
 module.exports = router;
+Object.assign(module.exports, { getProperty, propertyCols, floorCols, UNCERTIFIED, saveSchema, checkRefs, requireMasters });

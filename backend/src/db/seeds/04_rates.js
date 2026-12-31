@@ -1,4 +1,4 @@
-/** Financial years plus SAMPLE depreciation bands, construction rates and light/health tax rates (illustrative values). */
+/** Financial years, depreciation bands, plus SAMPLE construction rates and light/health tax rates (illustrative values). */
 const YEARS = [
   ['2023-24', '2023-04-01', '2024-03-31'],
   ['2024-25', '2024-04-01', '2025-03-31'],
@@ -6,17 +6,17 @@ const YEARS = [
   ['2026-27', '2026-04-01', '2027-03-31'],
 ];
 
-// [fromAge, toAge, % retained] — applied to every building type as a starting point.
+// [fromAge, toAge, % retained: आर सी सी / इतर पक्के, % retained: अर्ध पक्के / कच्चे] — as in the legacy e-Gram.
 const BANDS = [
-  [0, 2, 100],
-  [3, 5, 95],
-  [6, 10, 85],
-  [11, 20, 75],
-  [21, 30, 60],
-  [31, 40, 50],
-  [41, 50, 40],
-  [51, 60, 30],
-  [61, 120, 15],
+  [0, 2, 100, 100],
+  [3, 5, 95, 95],
+  [6, 10, 90, 85],
+  [11, 20, 80, 75],
+  [21, 30, 70, 60],
+  [31, 40, 60, 45],
+  [41, 50, 50, 30],
+  [51, 60, 40, 20],
+  [61, 120, 30, 15],
 ];
 
 const SLABS = [
@@ -36,8 +36,11 @@ exports.seed = async (knex) => {
 
   if (!(await knex('depreciation_rates').first('id')) && types.length) {
     const rows = [];
-    for (const t of types.slice(0, 4)) {
-      for (const [from, to, pct] of BANDS) rows.push({ milkat_type_id: t.id, from_age: from, to_age: to, percentage: pct, calculation_value: pct / 100 });
+    for (const [i, t] of types.slice(0, 4).entries()) {
+      for (const [from, to, ...pcts] of BANDS) {
+        const pct = pcts[i < 2 ? 0 : 1];
+        rows.push({ milkat_type_id: t.id, from_age: from, to_age: to, percentage: pct, calculation_value: pct / 100 });
+      }
     }
     await knex('depreciation_rates').insert(rows);
   }

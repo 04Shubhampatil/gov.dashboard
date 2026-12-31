@@ -22,9 +22,9 @@ const ACTIONS = [
   { key: 'delete', label: 'Delete' },
   { key: 'toggle', label: 'Activate/Deactivate' },
 ];
-const GROUP_ORDER = ['panel', 'masters', 'namuna_1', 'namuna_7', 'namuna_8', 'namuna_9', 'namuna_10', 'namuna_12', 'mobile_app'];
+const GROUP_ORDER = ['panel', 'masters', 'namuna_1', 'namuna_7', 'namuna_8', 'namuna_9', 'namuna_10', 'namuna_12', 'egram_other', 'mobile_app'];
 const groupLabel = (g) =>
-  g === 'panel' ? 'Admin panel (हे पोर्टल)' : g === 'masters' ? 'मास्टर्स (Masters)' : g === 'mobile_app' ? 'मोबाईल अ‍ॅप (Mobile app)' : /^namuna_(\d+)$/.test(g) ? `नमुना क्रमांक ${toMarathiDigits(g.split('_')[1])}` : g || 'इतर';
+  g === 'panel' ? 'Admin panel (हे पोर्टल)' : g === 'masters' ? 'मास्टर्स (Masters)' : g === 'mobile_app' ? 'मोबाईल अ‍ॅप (Mobile app)' : g === 'egram_other' ? 'इतर कामकाज (कामे, पाणी मीटर)' : /^namuna_(\d+)$/.test(g) ? `नमुना क्रमांक ${toMarathiDigits(g.split('_')[1])}` : g || 'इतर';
 const slugify = (s) =>
   String(s || '')
     .toLowerCase()

@@ -46,6 +46,11 @@ const CERT_TYPES = [
   { value: 'no_dues', label: 'थकबाकी नसल्याचे प्रमाणपत्र', icon: 'checkmark-done' },
   { value: 'property', label: 'मालमत्ता प्रमाणपत्र', icon: 'home' },
 ];
+/** Given out by the office on the website only; the app's application form shows CERT_TYPES. */
+const OFFICE_CERT_TYPES = [
+  { value: 'bpl', label: 'दारिद्र्यरेषेखालील असल्याचा दाखला' },
+  { value: 'niradhar', label: 'निराधार योजना (वय) दाखला' },
+];
 const GRIEVANCE_TYPES = [
   { value: 'road', label: 'रस्ता' },
   { value: 'water', label: 'पाणी पुरवठा' },
@@ -136,6 +141,7 @@ module.exports = {
   bool,
   mobileOk,
   CERT_TYPES,
+  OFFICE_CERT_TYPES,
   GRIEVANCE_TYPES,
   SABHA_TYPES,
   labelOf,

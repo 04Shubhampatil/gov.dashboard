@@ -4,8 +4,6 @@ import { Plus, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useGp } from '../../context/GpContext';
 import { egramApi } from '../../api/egram';
-import { mastersApi } from '../../api/masters';
-import { financialYearsApi } from '../../api/financialYears';
 import { GP_MASTERS } from '../../config/gpMasters';
 import PageHeader from '../../components/layout/PageHeader';
 import DataTable from '../../components/DataTable';
@@ -13,68 +11,22 @@ import RowActions from '../../components/RowActions';
 import DetailList from '../../components/DetailList';
 import RequireGp from '../../components/egram/RequireGp';
 import PendingAppBar from '../../components/egram/PendingAppBar';
-import { Button, Drawer, EmptyState, FormField, Input, Select, StatusBadge } from '../../components/ui';
+import FileField, { FileLink } from '../../components/egram/FileField';
+import useSources from '../../components/egram/useSources';
+import RateSheetTable from '../../components/egram/RateSheetTable';
+import RateSheetImport, { RATE_SHEETS } from '../../components/egram/RateSheetImport';
+import { MeterNote, PrintMeterBill } from '../../components/egram/MeterBits';
+import { Button, Card, Drawer, EmptyState, FormField, Input, Select, StatusBadge, Textarea } from '../../components/ui';
 import useForm from '../../utils/useForm';
 import useCrud from '../../utils/useCrud';
 import { notifySuccess, showApiError } from '../../utils/notify';
+import { rs } from '../../utils/egramPrint';
 
 const FORM_ID = 'gp-master-form';
 /** नमुना ८ masters: entries from the mobile app wait for approval here (backend egram/appEntries.js). */
 const APP_ENTRY_MASTERS = new Set(['periods', 'wards', 'roads', 'persons', 'tax-rates', 'light-health-rates', 'water-rates', 'rr-rates']);
 const fmtDate = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—');
 const str = (v) => (v === null || v === undefined ? '' : String(v));
-
-/** Loads the dropdown sources a master's fields need (periods, milkat types, years, part types). */
-function useSources(gpId, names) {
-  const [src, setSrc] = useState({});
-  const key = names.join(',');
-  useEffect(() => {
-    if (!gpId || !names.length) return undefined;
-    let cancelled = false;
-    const loaders = {
-      periods: () => egramApi.master(gpId, 'periods').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      milkatTypes: () => mastersApi.options('milkat-type').then((l) => l.map((m) => ({ value: m.id, label: m.name, minRate: m.minRate, maxRate: m.maxRate, constructionRate: m.constructionRate }))),
-      financialYears: () => financialYearsApi.options().then((l) => l.map((f) => ({ value: f.id, label: f.label }))),
-      partTypes: () => mastersApi.options('readyreckoner-part-type').then((l) => l.map((m) => ({ value: m.id, label: m.name }))),
-      funds: () => mastersApi.options('fund-name').then((l) => l.map((m) => ({ value: m.id, label: m.name }))),
-      n11Types: () => egramApi.master(gpId, 'n11-types').options().then((l) => l.map((t) => ({ value: t.id, label: t.label }))),
-      persons: () => egramApi.master(gpId, 'persons').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      banks: () => egramApi.master(gpId, 'banks').options().then((l) => l.map((b) => ({ value: b.id, label: b.label }))),
-      chequeBooks: () => egramApi.master(gpId, 'cheque-books').options().then((l) => l.map((b) => ({ value: b.id, label: b.label }))),
-      taxTypes: () => mastersApi.options('tax-type').then((l) => l.map((m) => ({ value: m.id, label: m.name }))),
-      items: () => egramApi.master(gpId, 'items').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n17Loans: () => egramApi.master(gpId, 'n17-loans').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n16Stock: () => egramApi.master(gpId, 'n16-stock').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n16Vouchers: () => egramApi.n16(gpId).vouchers().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n15Stock: () => egramApi.master(gpId, 'n15-stock').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n13Posts: () => egramApi.master(gpId, 'n13-posts').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n13Employees: () => egramApi.master(gpId, 'n13-employees').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      roads: () => egramApi.master(gpId, 'roads').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n17Advances: () => egramApi.master(gpId, 'n17-advances').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n33Types: () => egramApi.master(gpId, 'n33-types').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n33Trees: () => egramApi.master(gpId, 'n33-trees').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n31Modes: () => egramApi.master(gpId, 'n31-modes').options().then((l) => l.map((p) => ({ value: p.id, label: p.label, basis: p.basis }))),
-      n31KmModes: () => egramApi.master(gpId, 'n31-modes').options().then((l) => l.filter((p) => p.basis === 'km').map((p) => ({ value: p.id, label: p.label, basis: p.basis }))),
-      n31Reasons: () => egramApi.master(gpId, 'n31-reasons').options().then((l) => l.map((p) => ({ value: p.id, label: p.label, basis: p.basis }))),
-      n31Members: () => egramApi.master(gpId, 'n31-members').options().then((l) => l.map((p) => ({ value: p.id, label: p.label, basis: p.basis }))),
-      n27Audits: () => egramApi.master(gpId, 'n27-audits').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n25Types: () => egramApi.master(gpId, 'n25-types').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n24Lands: () => egramApi.master(gpId, 'n24-lands').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n23Roads: () => egramApi.master(gpId, 'n23-roads').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n22Assets: () => egramApi.master(gpId, 'n22-assets').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n20Works: () => egramApi.master(gpId, 'n20-works').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      n20Contractors: () => egramApi.master(gpId, 'n20-contractors').options().then((l) => l.map((p) => ({ value: p.id, label: p.label }))),
-      kharchAccounts: () => mastersApi.options('up-lekhashirsh', { transactionType: 'kharch' }).then((l) => l.map((m) => ({ value: m.id, label: m.accountHeadNo ? `${m.name} (${m.accountHeadNo})` : m.name }))),
-      jamaAccounts: () => mastersApi.options('up-lekhashirsh', { transactionType: 'jama' }).then((l) => l.map((m) => ({ value: m.id, label: m.accountHeadNo ? `${m.name} (${m.accountHeadNo})` : m.name }))),
-    };
-    Promise.all(names.map((n) => loaders[n]().then((v) => [n, v]).catch(() => [n, []]))).then((pairs) => !cancelled && setSrc(Object.fromEntries(pairs)));
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gpId, key]);
-  return src;
-}
 
 function MasterScreen({ path, cfg }) {
   const { can } = useAuth();
@@ -88,8 +40,12 @@ function MasterScreen({ path, cfg }) {
   const [onlyPending, setOnlyPending] = useState(false);
   const crud = useCrud(api, cfg.nameOf);
   const filterKey = cfg.filterKey || 'periodId';
+  const [totals, setTotals] = useState([]);
+  useEffect(() => {
+    if (cfg.summary) api.summary().then(setTotals).catch(() => setTotals([]));
+  }, [api, cfg.summary, crud.reloadKey]);
 
-  const empty = useMemo(() => Object.fromEntries([['id', 0], ...cfg.fields.map((f) => [f.name, ''])]), [cfg]);
+  const empty = useMemo(() => Object.fromEntries([['id', 0], ...cfg.fields.map((f) => [f.name, f.initial ?? ''])]), [cfg]);
   const schema = useMemo(
     () =>
       Object.fromEntries(
@@ -162,25 +118,26 @@ function MasterScreen({ path, cfg }) {
     const raw = row[f.name];
     if (raw === null || raw === undefined || raw === '') return '—';
     if (f.type === 'date') return fmtDate(raw);
+    if (f.type === 'file') return <FileLink name={raw} />;
     if (f.type === 'select') return optionsOf(f).find((o) => String(o.value) === String(raw))?.label ?? raw;
     return String(raw);
   };
 
   const columns = [
     { header: 'अ.क्रं.', serial: true, sortKey: 'id', className: 'w-16' },
-    ...cfg.columns.map((c) => ({
+    ...(cfg.columns || []).map((c) => ({
       header: c.header,
       key: c.key,
       sortKey: c.sortKey,
       align: c.align,
       render: (r) => {
-        const val = c.render ? c.render(r) : c.date ? fmtDate(r[c.key]) : r[c.key] ?? '—';
+        const val = c.file ? <FileLink name={r[c.key]} /> : c.render ? c.render(r) : c.date ? fmtDate(r[c.key]) : r[c.key] ?? '—';
         return c.strong ? <span className="font-medium text-slate-900 dark:text-white">{val}</span> : val;
       },
       excel: (r) => (c.render ? c.render(r) : c.date ? fmtDate(r[c.key]) : r[c.key] ?? ''),
     })),
     { header: 'स्थिती', key: 'isActive', render: (r) => <StatusBadge active={r.isActive} pending={r.pending} />, excel: (r) => (r.isActive ? 'सक्रिय' : r.pending ? 'मंजुरी बाकी (ॲप)' : 'निष्क्रिय') },
-    { header: 'कृती', export: false, align: 'right', render: (r) => <RowActions module={cfg.module} row={r} onView={openView} onEdit={openEdit} onToggle={crud.toggle} onDelete={crud.remove} /> },
+    { header: 'कृती', export: false, align: 'right', render: (r) => <RowActions module={cfg.module} row={r} onView={openView} onEdit={openEdit} onToggle={crud.toggle} onDelete={crud.remove} extra={path === 'meter-bills' ? <PrintMeterBill gpId={gp.id} id={r.id} /> : undefined} /> },
   ];
 
   return (
@@ -194,7 +151,39 @@ function MasterScreen({ path, cfg }) {
 
       {APP_ENTRY_MASTERS.has(path) && <PendingAppBar api={api} reloadKey={crud.reloadKey} only={onlyPending} setOnly={setOnlyPending} onNew={crud.reload} />}
 
-      <DataTable
+      {cfg.summary && totals.length > 0 && (
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {totals.map((t) => (
+            <Card key={t.label} className="p-4">
+              <p className="text-xs font-medium text-slate-500">{t.label}</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{t.unit === 'rs' ? rs(t.value) : t.value}</p>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {RATE_SHEETS[path] && can(cfg.module, 'create') && <RateSheetImport gp={gp} sheet={RATE_SHEETS[path]} onSaved={crud.reload} />}
+
+      {cfg.asSheet && (
+        <RateSheetTable
+          gp={gp}
+          sheet={RATE_SHEETS[path]}
+          module={cfg.module}
+          api={api}
+          params={{ [filterKey]: filter, ...(onlyPending ? { status: 'pending' } : {}) }}
+          reloadKey={crud.reloadKey}
+          filterLabel={filterKey === 'periodId' ? 'कालावधी' : 'आर्थिक वर्ष'}
+          choices={src[cfg.filterSource] || []}
+          filter={filter}
+          onFilter={setFilter}
+          emptyAction={can(cfg.module, 'create') && <Button icon={Plus} variant="secondary" onClick={openAdd}>{cfg.addLabel}</Button>}
+          onView={openView}
+          onEdit={openEdit}
+          onToggle={crud.toggle}
+          onDelete={crud.remove}
+        />
+      )}
+      {!cfg.asSheet && <DataTable
         key={path}
         columns={columns}
         fetcher={api.list}
@@ -208,7 +197,7 @@ function MasterScreen({ path, cfg }) {
         excelName={cfg.title}
         caption={cfg.subtitle}
         emptyAction={can(cfg.module, 'create') && <Button icon={Plus} variant="secondary" onClick={openAdd}>{cfg.addLabel}</Button>}
-      />
+      />}
 
       <Drawer
         open={drawer === 'form'}
@@ -231,6 +220,10 @@ function MasterScreen({ path, cfg }) {
               <FormField key={f.name} id={fid} label={f.label} required={f.required} error={form.errors[f.name]} hint={hint} className={f.wide ? 'sm:col-span-2' : undefined}>
                 {f.type === 'select' ? (
                   <Select id={fid} options={optionsOf(f)} value={v[f.name]} error={form.errors[f.name]} isClearable={!f.required} onChange={(x) => form.setField(f.name, x === '' ? '' : String(x))} />
+                ) : f.type === 'file' ? (
+                  <FileField id={fid} gpId={gp.id} value={v[f.name]} onChange={(x) => form.setField(f.name, x)} />
+                ) : f.type === 'textarea' ? (
+                  <Textarea id={fid} rows={4} maxLength={f.max} value={v[f.name]} error={form.errors[f.name]} onChange={(e) => form.setField(f.name, e.target.value)} />
                 ) : (
                   <Input
                     id={fid}
@@ -251,6 +244,7 @@ function MasterScreen({ path, cfg }) {
               </FormField>
             );
           })}
+          {v.meterId && <MeterNote gpId={gp.id} meterId={v.meterId} editing={Boolean(v.id)} />}
         </form>
       </Drawer>
 

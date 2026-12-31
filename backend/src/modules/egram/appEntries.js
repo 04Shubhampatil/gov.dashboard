@@ -45,4 +45,4 @@ async function pendingSummary(gpId) {
   return ENTRIES.map((e, i) => ({ key: e.key, label: e.label, count: counts[i] })).filter((e) => e.count > 0);
 }
 
-module.exports = { TABLES, createdCols, statusCols, isPending, wherePending, whereNotPending, countPending, pendingSummary };
+module.exports = { TABLES, isApp, createdCols, statusCols, isPending, wherePending, whereNotPending, countPending, pendingSummary };

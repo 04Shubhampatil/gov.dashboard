@@ -18,14 +18,8 @@ export const dmy = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join(
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export { esc };
 
-/** Opens a print window with the given body HTML (A4). The user prints or saves as PDF. */
-export function printDocument(title, bodyHtml, { landscape = false } = {}) {
-  const w = window.open('', '_blank', 'width=1000,height=800');
-  if (!w) throw new Error('Pop-up blocked — allow pop-ups to print');
-  w.document.open();
-  w.document.write(`<!doctype html><html lang="mr"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>
-  *{box-sizing:border-box} body{font-family:'Noto Sans Devanagari','Inter',system-ui,sans-serif;margin:0;color:#0f172a;font-size:13px}
+/** Styles shared by every printed page. */
+export const PRINT_CSS = `  *{box-sizing:border-box} body{font-family:'Noto Sans Devanagari','Inter',system-ui,sans-serif;margin:0;color:#0f172a;font-size:13px}
   .doc{padding:18px 22px;page-break-after:always} .doc:last-child{page-break-after:auto}
   h1{font-size:18px;margin:0;text-align:center} h2{font-size:14px;margin:2px 0 0;text-align:center;font-weight:600}
   .sub{text-align:center;color:#475569;margin:2px 0 10px;font-size:12px}
@@ -35,16 +29,39 @@ export function printDocument(title, bodyHtml, { landscape = false } = {}) {
   .sign{display:flex;justify-content:space-between;margin-top:36px;font-size:12px} .note{font-size:11.5px;color:#475569;margin-top:10px}
   .stamp{border:1px dashed #94a3b8;border-radius:6px;padding:6px 10px;display:inline-block;font-size:11px;color:#64748b}
   .cancel{color:#b91c1c;font-weight:700;border:2px solid #b91c1c;display:inline-block;padding:2px 10px;transform:rotate(-6deg)}
-  @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:10mm}
+`;
+
+/** Opens a print window with the given body HTML (A4). The user prints or saves as PDF. */
+export function printDocument(title, bodyHtml, { landscape = false } = {}) {
+  const w = window.open('', '_blank', 'width=1000,height=800');
+  if (!w) throw new Error('Pop-up blocked — allow pop-ups to print');
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="mr"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+${PRINT_CSS}  @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:10mm}
 </style></head><body>${bodyHtml}
 <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script></body></html>`);
   w.document.close();
 }
 
-const gpHead = (gp, title, sub) => `
+export const gpHead = (gp, title, sub) => `
   <h1>ग्रामपंचायत ${esc(gp.nameMr || gp.nameEn)}</h1>
   <div class="sub">ता. ${esc(gp.blockMr || gp.blockEn)}, जि. ${esc(gp.districtMr || gp.districtEn)}</div>
   <h2>${esc(title)}</h2>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}`;
+
+/**
+ * One report table under the ग्रामपंचायत heading. `heads` = [label | { label, n: true }] (n = right-aligned number);
+ * `total` = last row in bold.
+ */
+export function tableHtml(gp, title, sub, heads, rows, total) {
+  const num = heads.map((h) => (h.n ? ' class="n"' : ''));
+  const line = (cells) => cells.map((c, i) => `<td${num[i] || ''}>${esc(c)}</td>`).join('');
+  return `<div class="doc">${gpHead(gp, title, sub)}
+    <table><thead><tr>${heads.map((h, i) => `<th${num[i]}>${esc(h.label || h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${line(r)}</tr>`).join('')}${total ? `<tr class="tot">${line(total)}</tr>` : ''}</tbody></table>
+    <div class="sign"><span class="stamp">ग्रामपंचायत शिक्का</span><span>सरपंच</span><span>ग्रामसेवक / सचिव</span></div>
+  </div>`;
+}
 
 /** नमुना १० — कर व फी पावती (one receipt). */
 export function receiptHtml(gp, r) {

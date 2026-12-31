@@ -120,6 +120,10 @@ gp.get('/summary', async (req, res) => {
 
 mountMasters(gp);
 gp.use('/n8/properties', require('./n8.properties'));
+gp.use('/n8', require('./n8.changes'));
+gp.use('/water-meter', require('./waterMeter'));
+gp.use('/import', require('./importData'));
+gp.use('/files', require('./files'));
 gp.use('/mobile/content', require('./mobileContent'));
 gp.use('/mobile/users', require('./mobileUsers'));
 gp.use('/mobile', require('./mobile').router);
@@ -151,8 +155,8 @@ gp.use('/n26', require('./n26').router);
  */
 gp.get(
   '/n8/assessment-register',
-  allow(C.PERM.assessment, 'list'),
-  validate({ query: z.object({ periodId: z.coerce.number().int().positive().optional(), wardId: z.coerce.number().int().positive().optional(), roadId: z.coerce.number().int().positive().optional() }) }),
+  allow([...C.PERM.assessment, ...C.PERM.n8Info, 'legacy-32'], 'list'),
+  validate({ query: z.object({ periodId: z.coerce.number().int().positive().optional(), wardId: z.coerce.number().int().positive().optional(), roadId: z.coerce.number().int().positive().optional(), propertyId: z.coerce.number().int().positive().optional() }) }),
   async (req, res) => {
     const q = req.valid.query;
     const rows = await db('properties as x')
@@ -160,6 +164,7 @@ gp.get(
       .join('gp_roads as rd', 'rd.id', 'x.road_id')
       .join('gp_persons as o', 'o.id', 'x.owner_id')
       .join('gp_persons as oc', 'oc.id', 'x.occupant_id')
+      .leftJoin('gp_persons as sp', 'sp.id', 'x.spouse_id')
       .where('x.grampanchayat_id', req.gp.id)
       .whereNull('x.deleted_at')
       .where('x.is_active', 1)
@@ -167,19 +172,22 @@ gp.get(
         if (q.periodId) qb.where('x.period_id', q.periodId);
         if (q.wardId) qb.where('x.ward_id', q.wardId);
         if (q.roadId) qb.where('x.road_id', q.roadId);
+        if (q.propertyId) qb.where('x.id', q.propertyId);
       })
       .orderBy('w.ward_no')
       .orderByRaw(`${numSql(db, 'x.property_no')}, x.property_no`)
-      .select('x.*', 'w.ward_no', 'w.name as ward_name', 'rd.name as road_name', 'o.name as owner', 'oc.name as occupant');
+      .select('x.*', 'w.ward_no', 'w.name as ward_name', 'rd.name as road_name', 'o.name as owner', 'oc.name as occupant', 'sp.name as spouse');
 
     const floors = rows.length
       ? await db('property_floors as f')
           .join('m_milkat_types as m', 'm.id', 'f.milkat_type_id')
           .whereIn('f.property_id', rows.map((r) => r.id))
           .orderBy('f.sort_order')
-          .select('f.property_id', 'f.floor', 'f.area_sqft', 'f.tax_rate', 'f.age', 'm.name as milkat')
+          .select('f.*', 'm.name as milkat', 'm.is_open_land')
       : [];
     const floorsOf = (pid) => floors.filter((f) => f.property_id === pid);
+    const periods = rows.length ? await db('gp_periods').whereIn('id', [...new Set(rows.map((r) => r.period_id))]).select('from_date', 'to_date') : [];
+    const day = (d) => String(d).slice(0, 10);
 
     const data = rows.map((r, i) => {
       const fl = floorsOf(r.id);
@@ -203,12 +211,41 @@ gp.get(
         waterTax: num(r.water_tax),
         exemption: num(r.exemption_amount),
         totalTax: num(r.total_tax),
-        remarks: r.remarks,
+        remarks: [r.remarks, r.boja ? `बोजा: ${r.boja}` : null].filter(Boolean).join('; ') || null,
+        // printed नमुना ८ only
+        spouse: r.spouse,
+        occupantIsOwner: r.occupant_id === r.owner_id,
+        hasToilet: Boolean(r.has_toilet),
+        gatNo: r.gat_no,
+        citySurveyNo: r.city_survey_no,
+        // माहिती अहवाल filters
+        waterType: r.water_type,
+        hasBoja: Boolean(r.boja),
+        certified: Boolean(r.certified_at),
+        milkatTypeIds: [...new Set(fl.map((f) => f.milkat_type_id))],
+        floors: fl.map((f) => ({
+          floor: C.labelOf(C.FLOORS, f.floor),
+          milkat: f.milkat,
+          isOpenLand: Boolean(f.is_open_land) || f.floor === 'open',
+          unit: f.unit,
+          length: num(f.length),
+          width: num(f.width),
+          areaSqft: num(f.area_sqft),
+          constructionYear: f.construction_year,
+          age: f.age,
+          landRate: num(f.land_rate),
+          constructionRate: num(f.construction_rate),
+          depreciationPct: num(f.depreciation_pct),
+          usageFactor: num(f.usage_factor),
+          valuation: num(f.valuation),
+          taxRate: num(f.tax_rate),
+        })),
       };
     });
     const sum = (k) => Math.round(data.reduce((s, r) => s + (r[k] || 0), 0) * 100) / 100;
     ok(res, {
       gp: req.gp,
+      period: periods.length ? { fromDate: periods.map((p) => day(p.from_date)).sort()[0], toDate: periods.map((p) => day(p.to_date)).sort().pop() } : null,
       rows: data,
       totals: Object.fromEntries(['areaSqft', 'valuation', 'buildingTax', 'openLandTax', 'lightTax', 'healthTax', 'waterTax', 'exemption', 'totalTax'].map((k) => [k, sum(k)])),
     });

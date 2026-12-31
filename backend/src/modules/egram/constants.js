@@ -106,6 +106,25 @@ const PERM = {
   n32: ['legacy-44'],
   // नमुना २६ (मासिक जमा व खर्च विवरण) — the नमुना ३ / ६ right
   n26: ['legacy-44'],
+  // कामाचे व्यवस्थापन, पाणी मीटर (own modules); सभा and ग्राम आवश्यक रजिस्टर share the app's rights
+  works: ['egram-works'],
+  waterMeter: ['egram-water-meter'],
+  sabha: ['mobile-sabha'],
+  registers: ['mobile-registers'],
+  innovations: ['legacy-44'],
+  // नमुना ८ फेरफार, आकारणी व प्रमाणीकरण; नमुना ९ नोटीस
+  n8Info: ['legacy-31'],
+  n8TransferReport: ['legacy-33'],
+  n8Summary: ['legacy-35'],
+  n8NumberChange: ['legacy-36'],
+  n8Diff: ['legacy-37'],
+  n8Recalc: ['legacy-40', 'legacy-38'],
+  n8Boja: ['legacy-39'],
+  n8Certify: ['legacy-45'],
+  n8Transfer: ['legacy-46', 'legacy-47'],
+  n8TransferDecide: ['legacy-47'],
+  n9Notice: ['legacy-61'],
+  n9Japti: ['legacy-62'],
 };
 const MONTHS_MR = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
 /** Statutory reservations shown on खर्च budget lines (share of the approved estimate). */

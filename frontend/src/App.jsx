@@ -21,9 +21,12 @@ import GpMasterPage from './pages/egram/GpMasterPage';
 import PropertiesPage from './pages/egram/PropertiesPage';
 import PropertyFormPage from './pages/egram/PropertyFormPage';
 import AssessmentRegisterPage from './pages/egram/AssessmentRegisterPage';
+import PersonalRegisterPage from './pages/egram/n8/PersonalRegisterPage';
 import ComingSoonPage from './pages/egram/ComingSoonPage';
 import DemandPage from './pages/egram/n9/DemandPage';
 import DemandRegisterPage from './pages/egram/n9/DemandRegisterPage';
+import ArrearsPage from './pages/egram/n9/ArrearsPage';
+import ArrearsEntryPage from './pages/egram/n9/ArrearsEntryPage';
 import BillsPage from './pages/egram/n9/BillsPage';
 import CollectPage from './pages/egram/n10/CollectPage';
 import ReceiptsPage from './pages/egram/n10/ReceiptsPage';
@@ -62,6 +65,18 @@ import N29RegisterPage from './pages/egram/n29/N29RegisterPage';
 import N26StatementPage from './pages/egram/n26/N26StatementPage';
 import N21SalariesPage from './pages/egram/n21/N21SalariesPage';
 import N21RegisterPage from './pages/egram/n21/N21RegisterPage';
+import NoticesPage from './pages/egram/n9/NoticesPage';
+import TransfersPage from './pages/egram/n8/TransfersPage';
+import PropertyStatePage from './pages/egram/n8/PropertyStatePage';
+import RecalcPage from './pages/egram/n8/RecalcPage';
+import SummaryPage from './pages/egram/n8/SummaryPage';
+import DiffPage from './pages/egram/n8/DiffPage';
+import InfoReportPage from './pages/egram/n8/InfoReportPage';
+import ImportPage from './pages/egram/ImportPage';
+import SabhaPage from './pages/egram/sabha/SabhaPage';
+import SabhaDetailPage from './pages/egram/sabha/SabhaDetailPage';
+import WaterLedgerPage from './pages/egram/water/WaterLedgerPage';
+import CivilRegistersPage from './pages/egram/mobile/CivilRegistersPage';
 import GrievancesPage from './pages/egram/mobile/GrievancesPage';
 import CertificatesPage from './pages/egram/mobile/CertificatesPage';
 import AppContentPage from './pages/egram/mobile/AppContentPage';
@@ -146,11 +161,33 @@ export default function App() {
         <Route path="/gp/n8/properties/new" element={<Guard module="legacy-44"><PropertyFormPage /></Guard>} />
         <Route path="/gp/n8/properties/:id/edit" element={<Guard module="legacy-44"><PropertyFormPage /></Guard>} />
         <Route path="/gp/n8/assessment-register" element={<Guard module="legacy-30"><AssessmentRegisterPage /></Guard>} />
+        <Route path="/gp/n8/personal-register" element={<Guard module="legacy-32"><PersonalRegisterPage /></Guard>} />
+        <Route path="/gp/n8/info-report" element={<Guard module="legacy-31"><InfoReportPage /></Guard>} />
+        <Route path="/gp/n8/ferfar-report" element={<Guard module="legacy-33"><TransfersPage report /></Guard>} />
+        <Route path="/gp/n8/ferfar-requests" element={<Guard module="legacy-46"><TransfersPage /></Guard>} />
+        <Route path="/gp/n8/ferfar" element={<Guard module="legacy-47"><TransfersPage decide /></Guard>} />
+        <Route path="/gp/n8/summary" element={<Guard module="legacy-35"><SummaryPage /></Guard>} />
+        <Route path="/gp/n8/property-no" element={<Guard module="legacy-36"><PropertyStatePage mode="number" /></Guard>} />
+        <Route path="/gp/n8/boja" element={<Guard module="legacy-39"><PropertyStatePage mode="boja" /></Guard>} />
+        <Route path="/gp/n8/certify" element={<Guard module="legacy-45"><PropertyStatePage mode="certify" /></Guard>} />
+        <Route path="/gp/n8/n8-n9-diff" element={<Guard module="legacy-37"><DiffPage /></Guard>} />
+        <Route path="/gp/n8/auto-assessment" element={<Guard module="legacy-38"><RecalcPage generate /></Guard>} />
+        <Route path="/gp/n8/reassess" element={<Guard module="legacy-40"><RecalcPage /></Guard>} />
+        <Route path="/gp/n8/import" element={<Guard module="legacy-44"><ImportPage /></Guard>} />
+        <Route path="/gp/n9/notices" element={<Guard module="legacy-61"><NoticesPage kind="notice" /></Guard>} />
+        <Route path="/gp/n9/japti" element={<Guard module="legacy-62"><NoticesPage kind="japti" /></Guard>} />
+        <Route path="/gp/sabha/meetings" element={<Guard module="mobile-sabha"><SabhaPage /></Guard>} />
+        <Route path="/gp/sabha/meetings/:id" element={<Guard module="mobile-sabha"><SabhaDetailPage /></Guard>} />
+        <Route path="/gp/water/ledger" element={<Guard module="egram-water-meter"><WaterLedgerPage /></Guard>} />
+        <Route path="/gp/registers/birth" element={<Guard module="mobile-registers"><CivilRegistersPage type="birth" /></Guard>} />
+        <Route path="/gp/registers/death" element={<Guard module="mobile-registers"><CivilRegistersPage type="death" /></Guard>} />
+        <Route path="/gp/registers/marriage" element={<Guard module="mobile-registers"><CivilRegistersPage type="marriage" /></Guard>} />
         <Route path="/gp/n8/:master" element={<GpMasterPage />} />
         {/* नमुना ९ — tax demand */}
         <Route path="/gp/n9/demands" element={<Guard module="legacy-65"><DemandPage /></Guard>} />
         <Route path="/gp/n9/register" element={<Guard module="legacy-58"><DemandRegisterPage /></Guard>} />
-        <Route path="/gp/n9/arrears" element={<Guard module="legacy-59"><DemandRegisterPage arrears /></Guard>} />
+        <Route path="/gp/n9/arrears" element={<Guard module="legacy-59"><ArrearsPage /></Guard>} />
+        <Route path="/gp/n9/arrears-entry" element={<Guard module="legacy-65"><ArrearsEntryPage /></Guard>} />
         <Route path="/gp/n9/bills" element={<Guard module="legacy-60"><BillsPage /></Guard>} />
         {/* नमुना १० — collection */}
         <Route path="/gp/n10/collect" element={<Guard module="legacy-74"><CollectPage /></Guard>} />

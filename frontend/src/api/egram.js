@@ -42,6 +42,8 @@ export const egramApi = {
     return {
       list: (params) => client.get(base, { params }).then(unwrapList),
       get: (id) => client.get(`${base}/${id}`).then(unwrap),
+      types: () => client.get(`/egram/${gpId}/mobile/meta`).then(unwrap).then((m) => m.officeCertificateTypes || m.certificateTypes),
+      create: (body) => client.post(base, body).then(unwrap),
       approve: (id, remark) => client.post(`${base}/${id}/approve`, { remark: remark || undefined }).then(unwrap),
       reject: (id, remark) => client.post(`${base}/${id}/reject`, { remark }).then(unwrap),
     };
@@ -68,7 +70,7 @@ export const egramApi = {
   /** Village master CRUD: periods, wards, roads, persons, tax-rates, rr-rates, water-rates, light-health-rates. */
   master: (gpId, path) => {
     const base = `/egram/${gpId}/n8/${path}`;
-    return { ...crud(base), options: () => client.get(`${base}/options`).then(unwrap) };
+    return { ...crud(base), options: () => client.get(`${base}/options`).then(unwrap), summary: () => client.get(`${base}/summary`).then(unwrap) };
   },
 
   properties: (gpId) => {
@@ -77,11 +79,97 @@ export const egramApi = {
       ...crud(base),
       options: () => client.get(`${base}/options`).then(unwrap),
       calc: (body) => client.post(`${base}/calc`, body).then(unwrap),
+      masters: (periodId) => client.get(`${base}/masters`, { params: { periodId: periodId || undefined } }).then(unwrap),
       checkNo: (no, excludeId) => client.get(`${base}/check-no`, { params: { no, excludeId } }).then(unwrap),
     };
   },
 
   assessmentRegister: (gpId, params) => client.get(`/egram/${gpId}/n8/assessment-register`, { params }).then(unwrap),
+
+  /** One document / photo for a register form → { name, url }. */
+  uploadFile: (gpId, file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return client.post(`/egram/${gpId}/files`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then(unwrap);
+  },
+
+  /** Rows of one Excel sheet → { saved, errors: [{ rows, message }] }. */
+  importRows: (gpId, sheet, rows) => client.post(`/egram/${gpId}/import/${sheet}`, { rows }).then(unwrap),
+
+  /** नमुना ८ work on registered properties: फेरफार, बोजा, क्रमांक बदल, पुन्हा आकारणी, प्रमाणीकरण — backend n8.changes.js. */
+  changes: (gpId) => {
+    const base = `/egram/${gpId}/n8`;
+    return {
+      propertyOptions: () => client.get(`${base}/property-options`).then(unwrap),
+      transfers: (params) => client.get(`${base}/ferfar`, { params }).then(unwrapList),
+      transfer: (id) => client.get(`${base}/ferfar/${id}`).then(unwrap),
+      createTransfer: (body) => client.post(`${base}/ferfar`, body).then(unwrap),
+      decideTransfer: (id, body) => client.post(`${base}/ferfar/${id}/decision`, body).then(unwrap),
+      removeTransfer: (id) => client.delete(`${base}/ferfar/${id}`).then(unwrap),
+      state: (params) => client.get(`${base}/property-state`, { params }).then(unwrapList),
+      setBoja: (id, body) => client.put(`${base}/boja/${id}`, body).then(unwrap),
+      setPropertyNo: (id, body) => client.put(`${base}/property-no/${id}`, body).then(unwrap),
+      certify: (ids, certified) => client.post(`${base}/certify`, { ids, certified }).then(unwrap),
+      history: (params) => client.get(`${base}/changes`, { params }).then(unwrapList),
+      recalcPreview: (body) => client.post(`${base}/recalc/preview`, body).then(unwrap),
+      recalcApply: (body) => client.post(`${base}/recalc/apply`, body).then(unwrap),
+      summary: (periodId) => client.get(`${base}/summary`, { params: { periodId } }).then(unwrap),
+      certifySummary: (body) => client.post(`${base}/summary`, body).then(unwrap),
+      removeSummary: (id) => client.delete(`${base}/summary/${id}`).then(unwrap),
+      diff: (financialYearId) => client.get(`${base}/diff`, { params: { financialYearId } }).then(unwrap),
+    };
+  },
+
+  /** कलम १२९ (२) नोटीस (kind 'notice') व १२९ (३) जप्ती अधिपत्र ('japti'). */
+  notices: (gpId, kind) => {
+    const base = `/egram/${gpId}/n9/notices`;
+    return {
+      list: () => client.get(base, { params: { kind } }).then(unwrap),
+      eligible: (params) => client.get(`${base}/eligible`, { params: { ...params, kind } }).then(unwrap),
+      get: (id) => client.get(`${base}/${id}`).then(unwrap),
+      create: (body) => client.post(base, { ...body, kind }).then(unwrap),
+      remove: (id) => client.delete(`${base}/${id}`).then(unwrap),
+    };
+  },
+
+  /** पाणी मीटर reports (rates, meters, bills and receipts are masters). */
+  waterMeter: (gpId) => {
+    const base = `/egram/${gpId}/water-meter`;
+    return {
+      ledger: (financialYearId) => client.get(`${base}/ledger`, { params: { financialYearId } }).then(unwrap),
+      state: (meterId) => client.get(`${base}/meters/${meterId}/state`).then(unwrap),
+      bill: (id) => client.get(`${base}/bills/${id}`).then(unwrap),
+    };
+  },
+
+  /** सभा: agenda, attendance, ठराव — shared with the mobile app. */
+  sabhas: (gpId) => {
+    const base = `/egram/${gpId}/mobile`;
+    return {
+      types: () => client.get(`${base}/meta`).then(unwrap).then((m) => m.sabhaTypes),
+      list: () => client.get(`${base}/sabhas`).then(unwrap),
+      get: (id) => client.get(`${base}/sabhas/${id}`).then(unwrap),
+      create: (body) => client.post(`${base}/sabhas`, body).then(unwrap),
+      update: (id, body) => client.put(`${base}/sabhas/${id}`, body).then(unwrap),
+      attendance: (id, rows) => client.put(`${base}/sabhas/${id}/attendance`, { rows }).then(unwrap),
+      addResolution: (id, body) => client.post(`${base}/sabhas/${id}/resolutions`, body).then(unwrap),
+      decideResolution: (id, approve, body) => client.post(`${base}/resolutions/${id}/${approve ? 'approve' : 'reject'}`, body).then(unwrap),
+      complete: (id, minutes) => client.post(`${base}/sabhas/${id}/complete`, { minutes }).then(unwrap),
+    };
+  },
+
+  /** जन्म / मृत्यू / विवाह नोंदवही — shared with the mobile app. */
+  civil: (gpId) => {
+    const base = `/egram/${gpId}/mobile/registers`;
+    return {
+      meta: () => client.get(`${base}/meta`).then(unwrap),
+      list: (params) => client.get(base, { params }).then(unwrapList),
+      get: (id) => client.get(`${base}/${id}`).then(unwrap),
+      create: (body) => client.post(base, body).then(unwrap),
+      verify: (id) => client.post(`${base}/${id}/verify`).then(unwrap),
+      certificate: (id) => client.post(`${base}/${id}/certificate`).then(unwrap),
+    };
+  },
 
   /** नमुना ९ — annual tax demand. */
   n9: (gpId) => {
