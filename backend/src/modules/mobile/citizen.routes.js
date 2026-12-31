@@ -10,6 +10,7 @@ const { sha256, photoUpload, savePhotos, publicVillage, gpInfo, toGpInfo, CERT_T
 const recs = require('./records');
 const { toCitizen } = require('./public.routes');
 const content = require('./content');
+const { whereNotPending } = require('../egram/appEntries');
 const { insertId } = require('../../db/dialect');
 
 /**
@@ -76,6 +77,7 @@ const myProps = (req) =>
     .join('gp_roads as rd', 'rd.id', 'x.road_id')
     .where('x.grampanchayat_id', req.gpId)
     .whereNull('x.deleted_at')
+    .modify(whereNotPending) // an app entry is shown once the office has approved it
     .where((q) => q.where('o.mobile', req.citizen.mobile).orWhere('oc.mobile', req.citizen.mobile));
 
 async function demandsOf(propertyIds) {

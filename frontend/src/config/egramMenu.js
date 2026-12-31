@@ -2,7 +2,6 @@ import {
   BookMarked,
   BookOpen,
   Briefcase,
-  CalendarRange,
   FileBarChart,
   FileText,
   Home,
@@ -19,6 +18,7 @@ import {
  * legacy gram-sevak panel. `module` is the legacy privilege key (`legacy-<id>`, see backend
  * db/data/legacyModules.js); `null` = shown to every role of the workspace.
  * Items without a built page point to /gp/soon/<slug> ("लवकरच").
+ * Unlike the legacy panel, the नमुना ८ masters (वार्ड, नाव, रस्ते, कालावधी, कर दर) are listed only under नमुना ८.
  *
  * Section: { section, group?, icon, items: [ { heading } | { label, to, module } ] }
  */
@@ -31,12 +31,6 @@ const N = (no, section, items) => [{ section, group: '१ ते ३३ नम�
 export const GP_DASHBOARD = { label: 'डॅशबोर्ड', en: 'Village dashboard', to: '/gp/dashboard', icon: LayoutDashboard, module: null };
 
 export const EGRAM_SECTIONS = [
-  {
-    section: 'वार्षिक मास्टर्स',
-    group: 'वार्षिक कामकाज',
-    icon: CalendarRange,
-    items: [page('/gp/n8/periods', 'कालावधी माहिती', 2), page('/gp/n8/water-rates', 'पाणीपट्टी कर', 3)],
-  },
   {
     section: 'नमुना क्रमांक 1',
     group: 'दैनंदिन कामकाज',
@@ -195,7 +189,6 @@ export const EGRAM_SECTIONS = [
     page('/gp/n8/n11-types', 'किरकोळ मागणी स्वरुप'),
     page('/gp/n8/n11-rates', 'किरकोळ कर दर'),
     page('/gp/n8/n11-demandants', 'किरकोळ मागणीदार नावे'),
-    page('/gp/n8/persons', 'नवीन नाव नोंदणी', 42),
   ]),
   ...N(13, 'नमुना क्रमांक १३', [
     h('अहवाल'),
@@ -267,14 +260,8 @@ export const EGRAM_SECTIONS = [
     page('/gp/n8/n22-assets', 'ग्रा.प. स्थावर मालमत्ता नोंदणी', 44),
     page('/gp/n8/n22-repairs', 'ग्रा.प. स्थावर मालमत्ता दुरुस्ती', 44),
     page('/gp/n8/n22-disposals', 'ग्रा.प. स्थावर मालमत्ता विल्हेवाट', 44),
-    h('मास्टर्स'),
-    page('/gp/n8/wards', 'वार्ड माहिती', 49),
-    page('/gp/n8/persons', 'नवीन नाव नोंदणी', 42),
-    page('/gp/n8/roads', 'रस्ते माहिती', 50),
-    page('/gp/n8/periods', 'कालावधी माहिती', 51),
-    page('/gp/n8/tax-rates', 'मालमत्ता कर दर माहिती', 53),
   ]),
-  ...N(23, 'नमुना क्रमांक २३', [h('मालमत्ता माहिती'), page('/gp/n8/n23-roads', 'रस्ते माहिती नोंदणी', 50), page('/gp/n8/n23-repairs', 'रस्ते दुरुस्ती', 50), h('मास्टर्स'), page('/gp/n8/roads', 'रस्ते नाव नोंद', 50)]),
+  ...N(23, 'नमुना क्रमांक २३', [h('मालमत्ता माहिती'), page('/gp/n8/n23-roads', 'रस्ते माहिती नोंदणी', 50), page('/gp/n8/n23-repairs', 'रस्ते दुरुस्ती', 50)]),
   ...N(24, 'नमुना क्रमांक २४', [h('मालमत्ता माहिती'), page('/gp/n8/n24-lands', 'जमीन नोंदणी', 44), page('/gp/n8/n24-disposals', 'जमीन विल्हेवाट', 44)]),
   ...N(25, 'नमुना क्रमांक २५', [h('दैनंदिन कामकाज'), page('/gp/n8/n25-investments', 'गुंतवणूक नोंदणी', 44), h('मास्टर्स'), page('/gp/n8/n25-types', 'गुंतवणुकीचा प्रकार', 44)]),
   ...N(26, 'नमुना क्रमांक २६', [h('मासिक कामकाज'), page('/gp/n26/statement', 'मासिक जमा व खर्च विवरण (२६ क व ख)', 44)]),
@@ -347,6 +334,7 @@ export const EGRAM_SECTIONS = [
     group: 'दैनंदिन कामकाज',
     icon: MessageSquareWarning,
     items: [
+      { label: 'ॲप वापरकर्ते', to: '/gp/mobile/users', module: 'mobile-users' },
       { label: 'दाखले अर्ज', to: '/gp/mobile/certificates', module: 'mobile-certificates' },
       { label: 'तक्रारी', to: '/gp/mobile/grievances', module: 'mobile-grievances' },
       { label: 'ॲप बॅनर व पर्यटन स्थळे', to: '/gp/mobile/content', module: 'mobile-content' },

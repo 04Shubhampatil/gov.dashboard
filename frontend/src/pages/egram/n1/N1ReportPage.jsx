@@ -46,6 +46,9 @@ function Screen() {
   useEffect(() => { run(); }, [api]);
   const fy = years.find((y) => String(y.value) === f.financialYearId)?.label || 'सर्व वर्षे';
   const title = `अंदाजपत्रकातील विवरणपत्रक ${fy} — ${gpPath(gp)}`;
+  // the fund is named only when the unlisted amounts come from more than one
+  const manyFunds = new Set((data?.otherActuals || []).map((o) => o.fund)).size > 1;
+  const otherName = (o) => (manyFunds ? `${o.name} — ${o.fund}` : o.name);
   const flat = () => {
     const out = [];
     let i = 0;
@@ -53,6 +56,7 @@ function Screen() {
       for (const l of g.lines) out.push([++i, l.kindLabel, g.mukhya, `${l.account || ''}${l.status === 'rejected' ? ' (रद्द)' : ''}`, l.prev2Actual, l.prevActual, l.panchayatEstimate, l.approvedEstimate, l.actual ?? '', l.bdoRemark || '']);
       out.push(['', '', `${manyYears ? `${g.financialYear} · ` : ''}${g.mukhya || ''} — एकूण`, '', g.totals.prev2Actual, g.totals.prevActual, g.totals.panchayatEstimate, g.totals.approvedEstimate, g.totals.actual, '']);
     }
+    for (const o of data.otherActuals || []) out.push(['', o.kindLabel, 'यादीत नसलेली रक्कम', otherName(o), '', '', '', '', o.amount, '']);
     return out;
   };
   // with every year listed, each block is labelled with its year
@@ -148,6 +152,12 @@ function Screen() {
               </tfoot>
             </table>
           </div>
+          {data.otherActuals?.length > 0 && (
+            <div className="border-t border-slate-200 px-5 py-3 text-sm text-slate-600">
+              <span className="mr-3 font-medium text-slate-800">वरील यादीत नसलेली प्रत्यक्ष रक्कम (एकूण रकमेत धरलेली नाही):</span>
+              {data.otherActuals.map((o) => <span key={o.key} className="mr-5 inline-block">{o.kindLabel} · {otherName(o)}: <b className="text-slate-900">{rs(o.amount)}</b></span>)}
+            </div>
+          )}
           {data.reserves?.length > 0 && data.totals.kharch.approvedEstimate > 0 && (
             <div className="border-t border-slate-200 px-5 py-3 text-sm text-slate-600">
               <span className="mr-3 font-medium text-slate-800">मंजूर खर्चावर राखीव:</span>

@@ -12,12 +12,15 @@ import DataTable from '../../components/DataTable';
 import RowActions from '../../components/RowActions';
 import DetailList from '../../components/DetailList';
 import RequireGp from '../../components/egram/RequireGp';
+import PendingAppBar from '../../components/egram/PendingAppBar';
 import { Button, Drawer, EmptyState, FormField, Input, Select, StatusBadge } from '../../components/ui';
 import useForm from '../../utils/useForm';
 import useCrud from '../../utils/useCrud';
 import { notifySuccess, showApiError } from '../../utils/notify';
 
 const FORM_ID = 'gp-master-form';
+/** नमुना ८ masters: entries from the mobile app wait for approval here (backend egram/appEntries.js). */
+const APP_ENTRY_MASTERS = new Set(['periods', 'wards', 'roads', 'persons', 'tax-rates', 'light-health-rates', 'water-rates', 'rr-rates']);
 const fmtDate = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—');
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 
@@ -82,6 +85,7 @@ function MasterScreen({ path, cfg }) {
   const [drawer, setDrawer] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [filter, setFilter] = useState('');
+  const [onlyPending, setOnlyPending] = useState(false);
   const crud = useCrud(api, cfg.nameOf);
   const filterKey = cfg.filterKey || 'periodId';
 
@@ -175,7 +179,7 @@ function MasterScreen({ path, cfg }) {
       },
       excel: (r) => (c.render ? c.render(r) : c.date ? fmtDate(r[c.key]) : r[c.key] ?? ''),
     })),
-    { header: 'स्थिती', key: 'isActive', render: (r) => <StatusBadge active={r.isActive} />, excel: (r) => (r.isActive ? 'सक्रिय' : 'निष्क्रिय') },
+    { header: 'स्थिती', key: 'isActive', render: (r) => <StatusBadge active={r.isActive} pending={r.pending} />, excel: (r) => (r.isActive ? 'सक्रिय' : r.pending ? 'मंजुरी बाकी (ॲप)' : 'निष्क्रिय') },
     { header: 'कृती', export: false, align: 'right', render: (r) => <RowActions module={cfg.module} row={r} onView={openView} onEdit={openEdit} onToggle={crud.toggle} onDelete={crud.remove} /> },
   ];
 
@@ -188,11 +192,13 @@ function MasterScreen({ path, cfg }) {
         actions={can(cfg.module, 'create') && <Button icon={Plus} onClick={openAdd}>{cfg.addLabel}</Button>}
       />
 
+      {APP_ENTRY_MASTERS.has(path) && <PendingAppBar api={api} reloadKey={crud.reloadKey} only={onlyPending} setOnly={setOnlyPending} onNew={crud.reload} />}
+
       <DataTable
         key={path}
         columns={columns}
         fetcher={api.list}
-        params={cfg.filterSource || cfg.filterOptions ? { [filterKey]: filter } : {}}
+        params={{ ...(cfg.filterSource || cfg.filterOptions ? { [filterKey]: filter } : {}), ...(onlyPending ? { status: 'pending' } : {}) }}
         filters={
           (cfg.filterSource || cfg.filterOptions) && (
             <Select className="w-full sm:w-64" aria-label={cfg.filterLabel || (filterKey === 'periodId' ? 'कालावधी' : 'आर्थिक वर्ष')} placeholder={cfg.filterPlaceholder || (filterKey === 'periodId' ? 'सर्व कालावधी' : 'सर्व वर्षे')} options={cfg.filterOptions || src[cfg.filterSource] || []} value={filter} onChange={(x) => setFilter(x ? String(x) : '')} />
@@ -253,7 +259,7 @@ function MasterScreen({ path, cfg }) {
           <DetailList
             items={[
               ...cfg.fields.map((f) => ({ label: f.label, value: display(f, viewing) })),
-              { label: 'स्थिती', value: <StatusBadge active={viewing.isActive} /> },
+              { label: 'स्थिती', value: <StatusBadge active={viewing.isActive} pending={viewing.pending} /> },
             ]}
           />
         )}

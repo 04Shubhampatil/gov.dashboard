@@ -304,7 +304,8 @@ function Screen() {
       boundarySouth: v.boundarySouth || null,
       boundaryNorth: v.boundaryNorth || null,
       partTypeId: n(v.partTypeId),
-      nalHolderId: n(v.nalHolderId),
+      // the tap is always in the property owner's name; without a tap the stored value is left as it is
+      nalHolderId: v.applyWater ? Number(v.ownerId) : n(v.nalHolderId),
       remarks: v.remarks || null,
     };
     const done = await form.submit(() => (editing ? api.update(id, body) : api.create(body)));
@@ -579,7 +580,7 @@ function Screen() {
                   <Input id="nalCount" inputMode="numeric" maxLength={2} value={v.nalCount} onChange={(e) => set('nalCount', e.target.value.replace(/\D/g, ''))} />
                 </FormField>
                 <FormField id="nalHolderId" label="नळ धारकाचे नाव">
-                  <Select id="nalHolderId" options={opts.persons} value={v.nalHolderId} onChange={sel('nalHolderId')} />
+                  <Input id="nalHolderId" readOnly value={label(opts.persons, v.ownerId) || ''} placeholder="आधी मालमत्ता धारक निवडा" className="bg-slate-50" />
                 </FormField>
               </div>
             )}

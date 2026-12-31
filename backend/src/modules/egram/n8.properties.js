@@ -11,6 +11,7 @@ const { mustExist, periodLabel } = require('./gpMasters');
 const { computeProperty } = require('./n8.tax');
 const C = require('./constants');
 const PF = require('./propertyFilters');
+const AE = require('./appEntries');
 const { insertId, numSql } = require('../../db/dialect');
 
 /** मालमत्ता नोंदणी व कर आकारणी — the नमुना ८ register. */
@@ -121,6 +122,8 @@ const toRow = (r) => ({
   valuation: num(r.valuation),
   totalTax: num(r.total_tax),
   isActive: bool(r.is_active),
+  createdVia: r.created_via,
+  pending: AE.isPending(r),
   updatedAt: r.updated_at,
 });
 
@@ -355,7 +358,7 @@ router.get('/check-no', allow(P, 'list'), validate({ query: z.object({ no: z.str
 
 // verification / taxStatus / financialYearId / usageId / hasToilet: see propertyFilters.js (all optional)
 const { wardId: _w, roadId: _r, milkatTypeId: _m, ...extraFilters } = PF.filterShape;
-const listQuery = listQuerySchema.extend({ wardId: optionalId, roadId: optionalId, milkatTypeId: optionalId, periodId: optionalId, ...extraFilters });
+const listQuery = listQuerySchema.extend({ wardId: optionalId, roadId: optionalId, milkatTypeId: optionalId, periodId: optionalId, ...extraFilters, status: z.enum(['active', 'inactive', 'pending', 'all']).optional().default('all') });
 
 router.get('/', allow(P, 'list'), validate({ query: listQuery }), async (req, res) => {
   const q = req.valid.query;
@@ -368,6 +371,7 @@ router.get('/', allow(P, 'list'), validate({ query: listQuery }), async (req, re
       defaultSort: 'x.id',
       statusColumn: 'x.is_active',
       applyFilters: (qb) => {
+        if (q.status === 'pending') AE.wherePending(qb);
         if (q.wardId) qb.where('x.ward_id', q.wardId);
         if (q.roadId) qb.where('x.road_id', q.roadId);
         if (q.periodId) qb.where('x.period_id', q.periodId);
@@ -382,7 +386,7 @@ router.get('/', allow(P, 'list'), validate({ query: listQuery }), async (req, re
     },
     q,
   );
-  ok(res, data, meta);
+  ok(res, data, { ...meta, pending: await AE.countPending('properties', req.gp.id) });
 });
 
 router.get('/:id', allow(P, 'view'), validate({ params: idParam }), async (req, res) => ok(res, await getProperty(req.gp.id, req.valid.params.id)));
@@ -395,6 +399,7 @@ router.post('/', allow(P, 'create'), validate({ body: saveSchema }), async (req,
     const pid = await insertId(trx('properties').insert({
       ...propertyCols(b, calc),
       property_key: `${req.gp.id}:${b.propertyNo}`,
+      ...AE.createdCols(req),
       grampanchayat_id: req.gp.id,
       created_by: req.user.id,
       updated_by: req.user.id,
@@ -421,7 +426,7 @@ router.put('/:id', allow(P, 'edit'), validate({ params: idParam, body: saveSchem
 
 router.patch('/:id/status', allow(P, 'toggle'), validate({ params: idParam, body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
   await getProperty(req.gp.id, req.valid.params.id);
-  await db('properties').where('id', req.valid.params.id).update({ is_active: req.valid.body.isActive, updated_by: req.user.id });
+  await db('properties').where('id', req.valid.params.id).update({ is_active: req.valid.body.isActive, ...AE.statusCols(req), updated_by: req.user.id });
   ok(res, await getProperty(req.gp.id, req.valid.params.id), undefined, 'Status updated');
 });
 

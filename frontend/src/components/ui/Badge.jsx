@@ -17,7 +17,9 @@ export default function Badge({ tone = 'neutral', dot = false, className, childr
   );
 }
 
-export function StatusBadge({ active }) {
+/** `pending`: made in the mobile app and not yet approved on the website. */
+export function StatusBadge({ active, pending }) {
+  if (pending && !active) return <Badge tone="warning" dot>मंजुरी बाकी (ॲप)</Badge>;
   return (
     <Badge tone={active ? 'success' : 'neutral'} dot>
       {active ? 'सक्रिय' : 'निष्क्रिय'}

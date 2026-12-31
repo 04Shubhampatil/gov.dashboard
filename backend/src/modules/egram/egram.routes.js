@@ -6,6 +6,7 @@ const { ok } = require('../../utils/response');
 const { num } = require('../../utils/helpers');
 const { gpAccess, gpQuery, toGp, allow } = require('./gpAccess');
 const { mountMasters, periodLabel } = require('./gpMasters');
+const { pendingSummary, whereNotPending } = require('./appEntries');
 const C = require('./constants');
 const { numSql, likeOp } = require('../../db/dialect');
 
@@ -40,7 +41,7 @@ gp.get('/summary', async (req, res) => {
   const live = (t) => db(t).where('grampanchayat_id', gpId).whereNull('deleted_at');
   const props = () => db('properties as x').where('x.grampanchayat_id', gpId).whereNull('x.deleted_at').where('x.is_active', 1);
 
-  const [totals, counts, byWard, byType, recent, periods] = await Promise.all([
+  const [totals, counts, byWard, byType, recent, periods, pendingEntries] = await Promise.all([
     props()
       .first(
         db.raw('count(*) as properties'),
@@ -62,6 +63,7 @@ gp.get('/summary', async (req, res) => {
       .leftJoin('properties as x', (j) => j.on('x.ward_id', 'w.id').andOnNull('x.deleted_at').andOnVal('x.is_active', 1))
       .where('w.grampanchayat_id', gpId)
       .whereNull('w.deleted_at')
+      .modify((qb) => whereNotPending(qb, 'w'))
       .groupBy('w.id', 'w.ward_no', 'w.name')
       .orderBy('w.ward_no')
       .select('w.id', 'w.ward_no', 'w.name', db.raw('count(x.id) as properties'), db.raw('coalesce(sum(x.total_tax),0) as total_tax')),
@@ -81,12 +83,14 @@ gp.get('/summary', async (req, res) => {
       .limit(6)
       .select('x.id', 'x.property_no', 'x.total_tax', 'x.updated_at', 'x.created_at', 'o.name as owner', 'w.ward_no'),
     live('gp_periods').where({ is_active: 1, cause: 'namuna8' }).orderBy('from_date', 'desc').limit(1).select('from_date', 'to_date'),
+    pendingSummary(gpId),
   ]);
 
   const c = Object.fromEntries(counts);
   ok(res, {
     gp: req.gp,
     currentPeriod: periods[0] ? periodLabel(periods[0]) : null,
+    pendingEntries,
     totals: {
       properties: Number(totals.properties) || 0,
       areaSqft: num(totals.area),
@@ -117,6 +121,7 @@ gp.get('/summary', async (req, res) => {
 mountMasters(gp);
 gp.use('/n8/properties', require('./n8.properties'));
 gp.use('/mobile/content', require('./mobileContent'));
+gp.use('/mobile/users', require('./mobileUsers'));
 gp.use('/mobile', require('./mobile').router);
 gp.use('/n9', require('./n9').router);
 gp.use('/n10', require('./n10').router);

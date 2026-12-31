@@ -8,6 +8,7 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { bool, num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const C = require('./constants');
+const AE = require('./appEntries');
 const { insertId, textSql, serialLock, forUpdateMysql } = require('../../db/dialect');
 
 /* ------------------------------------------------------------------ */
@@ -24,7 +25,7 @@ const date = (msg) => z.string({ message: msg }).regex(/^\d{4}-\d{2}-\d{2}$/, ms
 const optDate = z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD').optional()).transform((v) => v ?? null);
 const oneOf = (list, msg) => z.enum(C.values(list), { message: msg });
 
-const audit = (r) => ({ isActive: bool(r.is_active), createdAt: r.created_at, updatedAt: r.updated_at });
+const audit = (r) => ({ isActive: bool(r.is_active), ...(r.created_via ? { createdVia: r.created_via, pending: AE.isPending(r) } : {}), createdAt: r.created_at, updatedAt: r.updated_at });
 
 /** Live row of `table` in this GP, or a 422 on `field`. Used to validate foreign keys. */
 async function mustExist(table, gpId, rowId, field, msg) {
@@ -339,7 +340,11 @@ DEFS.push(
     table: 'gp_receipt_books',
     noun: 'पावती बुक',
     join: (qb) => qb.join('financial_years as f', 'f.id', 'x.financial_year_id'),
-    extraSelect: ['f.label as f_label', db.raw('(select count(*) from n10_receipts r where r.book_id = x.id) as used_count')],
+    // नमुना ७ books are shared by नमुना ७ and ११ receipts; cancelled receipts still use up their number
+    extraSelect: [
+      'f.label as f_label',
+      db.raw(`(${['n7_receipts', 'n10_receipts', 'n11_receipts'].map((t) => `(select count(*) from ${t} r where r.book_id = x.id)`).join(' + ')}) as used_count`),
+    ],
     body: z
       .object({
         namuna: z.enum(['7', '10'], { message: 'नमुना निवडा' }),
@@ -2981,6 +2986,8 @@ DEFS.push({
 /* ------------------------------------------------------------------ */
 /* router factory                                                      */
 /* ------------------------------------------------------------------ */
+const AE_STATUS = z.enum(['active', 'inactive', 'pending', 'all']).optional().default('all');
+
 function masterRouter(def) {
   const router = Router({ mergeParams: true });
   const base = (gpId) => {
@@ -3000,7 +3007,9 @@ function masterRouter(def) {
     if (def.check) await def.check(gpId, b, exclude);
   }
 
-  const listQuery = listQuerySchema.extend(def.filters || {});
+  // नमुना ८ masters: entries from the app wait for approval on the website (appEntries.js)
+  const viaApp = AE.TABLES.has(def.table);
+  const listQuery = listQuerySchema.extend({ ...(def.filters || {}), ...(viaApp ? { status: AE_STATUS } : {}) });
 
   router.get('/', allow(def.perm, 'list'), validate({ query: listQuery }), async (req, res) => {
     const q = req.valid.query;
@@ -3013,12 +3022,15 @@ function masterRouter(def) {
         defaultSort: def.defaultSort,
         naturalSort: 'x.id',
         statusColumn: 'x.is_active',
-        applyFilters: def.applyFilters ? (qb) => def.applyFilters(qb, q) : undefined,
+        applyFilters: (qb) => {
+          if (def.applyFilters) def.applyFilters(qb, q);
+          if (q.status === 'pending') AE.wherePending(qb);
+        },
         map: def.toApi,
       },
       q,
     );
-    ok(res, data, meta);
+    ok(res, data, viaApp ? { ...meta, pending: await AE.countPending(def.table, req.gp.id) } : meta);
   });
 
   // Active rows for dropdowns. Any role that may list the property register may read them too.
@@ -3043,7 +3055,7 @@ function masterRouter(def) {
         const last = await trx(def.table).where('grampanchayat_id', req.gp.id).modify(forUpdateMysql).max(`${def.autoNo} as m`).first();
         extra[def.autoNo] = (last?.m || 0) + 1;
       }
-      const rowId = await insertId(trx(def.table).insert({ ...def.cols(b), ...extra, grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
+      const rowId = await insertId(trx(def.table).insert({ ...def.cols(b), ...extra, ...(viaApp ? AE.createdCols(req) : {}), grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
       return rowId;
     });
     created(res, def.toApi(await getOne(req.gp.id, newId)));
@@ -3060,7 +3072,7 @@ function masterRouter(def) {
   router.patch('/:id/status', allow(def.perm, 'toggle'), validate({ params: idParam, body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
     const rowId = req.valid.params.id;
     await getOne(req.gp.id, rowId);
-    await db(def.table).where('id', rowId).update({ is_active: req.valid.body.isActive, updated_by: req.user.id });
+    await db(def.table).where('id', rowId).update({ is_active: req.valid.body.isActive, ...(viaApp ? AE.statusCols(req) : {}), updated_by: req.user.id });
     ok(res, def.toApi(await getOne(req.gp.id, rowId)), undefined, 'Status updated');
   });
 

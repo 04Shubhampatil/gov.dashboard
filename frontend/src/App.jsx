@@ -65,6 +65,7 @@ import N21RegisterPage from './pages/egram/n21/N21RegisterPage';
 import GrievancesPage from './pages/egram/mobile/GrievancesPage';
 import CertificatesPage from './pages/egram/mobile/CertificatesPage';
 import AppContentPage from './pages/egram/mobile/AppContentPage';
+import AppUsersPage from './pages/egram/mobile/AppUsersPage';
 
 function RequireAuth({ children }) {
   const { user, loading, loginPath } = useAuth();
@@ -197,6 +198,7 @@ export default function App() {
         <Route path="/gp/n11/receipts" element={<Guard module="legacy-44"><N11ReceiptsPage /></Guard>} />
         <Route path="/gp/n11/report" element={<Guard module="legacy-44"><N11ReportPage /></Guard>} />
         {/* नागरिक सेवा (मोबाईल ॲप) */}
+        <Route path="/gp/mobile/users" element={<Guard module="mobile-users"><AppUsersPage /></Guard>} />
         <Route path="/gp/mobile/certificates" element={<Guard module="mobile-certificates"><CertificatesPage /></Guard>} />
         <Route path="/gp/mobile/grievances" element={<Guard module="mobile-grievances"><GrievancesPage /></Guard>} />
         <Route path="/gp/mobile/content" element={<Guard module="mobile-content"><AppContentPage /></Guard>} />

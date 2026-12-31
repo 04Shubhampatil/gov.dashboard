@@ -8,13 +8,14 @@ const { listQuerySchema, idParam, optionalId, runList } = require('../../utils/l
 const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
+const { yearActuals, fundsInUse } = require('./classify');
 const C = require('./constants');
 const { insertId } = require('../../db/dialect');
 
 /**
  * नमुना १ — अंदाजपत्रक. Budget lines are drafted per account head, then certified with the
  * monthly-meeting and gram-sabha resolutions (or rejected). The report also shows what has actually
- * come in (नमुना ७ receipts) or gone out (नमुना १२ issued vouchers) against each head this year.
+ * come in or gone out against each head this year, by the same rules as नमुना ३ (classify.js).
  */
 const router = Router({ mergeParams: true });
 
@@ -78,7 +79,7 @@ const toLine = (r, actual = null) => ({
   approvedEstimate: num(r.approved_estimate),
   openingBalance: num(r.opening_balance),
   reserves: reserves(r),
-  actual, // this year's receipts (जमा) or issued vouchers (खर्च) on the account, when known
+  actual, // this year's receipts (जमा) or payments (खर्च) on the account, when known
   bdoRemark: r.bdo_remark,
   status: r.status,
   statusLabel: { draft: 'प्रमाणित नाही', approved: 'प्रमाणित', rejected: 'फेटाळले' }[r.status],
@@ -92,32 +93,47 @@ const toLine = (r, actual = null) => ({
   updatedAt: r.updated_at,
 });
 
-/** Actual money on each account head this year: receipts for जमा, issued vouchers for खर्च. */
-async function actualsFor(gpId, fyId, rows) {
-  const upIds = [...new Set(rows.map((r) => r.up_id).filter(Boolean))];
-  if (!upIds.length) return {};
-  const [rec, vou] = await Promise.all([
-    db('n7_receipts').where({ grampanchayat_id: gpId, financial_year_id: fyId }).whereNull('cancelled_at').whereIn('account_id', upIds).groupBy('account_id').select('account_id', db.raw('coalesce(sum(amount),0) as a')),
-    db('n12_vouchers').where({ grampanchayat_id: gpId, financial_year_id: fyId }).whereNull('cancelled_at').whereNotNull('issued_date').whereIn('account_id', upIds).groupBy('account_id').select('account_id', db.raw('coalesce(sum(paid_amount),0) as a')),
-  ]);
-  const m = {};
-  for (const r of rec) m[`jama:${r.account_id}`] = num(r.a);
-  for (const v of vou) m[`kharch:${v.account_id}`] = num(v.a);
-  return m;
+const pairKey = (r) => `${r.financial_year_id}:${r.fund_id}`;
+
+/** Actual of a line's own account head, year and fund; null when the line has no उप लेखाशीर्ष to match on. */
+const lineActual = (actuals, r) => (r.up_id ? R(actuals.get(pairKey(r)).get(`${r.kind}:${r.up_id}`)?.paise || 0) : null);
+
+/** Lines with their actual amount (classify.js, same rules as नमुना ३) — works when the list spans several years and funds. */
+async function withActuals(gpId, rows) {
+  const pairs = new Map(rows.map((r) => [pairKey(r), { financialYearId: r.financial_year_id, fundId: r.fund_id }]));
+  const actuals = await yearActuals(gpId, [...pairs.values()]);
+  return rows.map((r) => toLine(r, lineActual(actuals, r)));
 }
 
-/** Lines with their own year's actual amount — works when the list spans several years. */
-async function withActuals(gpId, rows) {
-  const years = [...new Set(rows.map((r) => r.financial_year_id))];
-  const maps = Object.fromEntries(await Promise.all(years.map(async (fy) => [fy, await actualsFor(gpId, fy, rows.filter((r) => r.financial_year_id === fy))])));
-  return rows.map((r) => toLine(r, r.up_id ? maps[r.financial_year_id][`${r.kind}:${r.up_id}`] ?? 0 : null));
+/**
+ * Money in `actuals` that belongs to none of the counted `rows`: heads (or whole funds) without a budget
+ * line, and receipts with no account head (न११, दंड, नोटिस फी, सूट). One entry per fund and head.
+ */
+async function otherActuals(actuals, rows, kind) {
+  const listed = new Set(rows.filter((r) => r.up_id && r.status !== 'rejected').map((r) => `${pairKey(r)}:${r.kind}:${r.up_id}`));
+  const found = new Map();
+  for (const [pair, actual] of actuals) {
+    const fundId = Number(pair.split(':')[1]);
+    for (const [key, a] of actual) {
+      if ((kind && a.kind !== kind) || listed.has(`${pair}:${key}`)) continue;
+      const id = `${fundId}:${key}`;
+      const cur = found.get(id) || { ...a, fundId, paise: 0 };
+      cur.paise += a.paise;
+      found.set(id, cur);
+    }
+  }
+  const all = [...found.values()];
+  const namesOf = async (table, ids) => Object.fromEntries((await db(table).whereIn('id', ids).select('id', 'name')).map((x) => [x.id, x.name]));
+  const [names, funds] = await Promise.all([namesOf('m_up_lekhashirsh', all.map((a) => a.upId).filter(Boolean)), namesOf('m_fund_names', all.map((a) => a.fundId))]);
+  return [...found.entries()]
+    .map(([key, a]) => ({ key, kind: a.kind, kindLabel: a.kind === 'jama' ? 'जमा' : 'खर्च', name: a.upId ? names[a.upId] || `खाते #${a.upId}` : a.label, fund: funds[a.fundId], amount: R(a.paise) }))
+    .sort((x, y) => x.kind.localeCompare(y.kind));
 }
 
 async function getLine(gpId, id) {
   const r = await base(gpId).where('l.id', id).first(SELECT);
   if (!r) throw ApiError.notFound('अंदाजपत्रक नोंद सापडली नाही');
-  const act = await actualsFor(gpId, r.financial_year_id, [r]);
-  return toLine(r, r.up_id ? act[`${r.kind}:${r.up_id}`] ?? 0 : null);
+  return (await withActuals(gpId, [r]))[0];
 }
 
 async function checkRefs(gpId, b, excludeId) {
@@ -249,7 +265,11 @@ router.get('/report', allow(C.PERM.n1Report, 'list'), validate({ query: z.object
     .orderBy('up.sort_order')
     .orderBy('l.id')
     .select(SELECT, 'mk.sort_order as mk_sort', 'up.sort_order as up_sort');
-  const lines = await withActuals(req.gp.id, rows);
+  // every fund with money in it, so spending from a fund that has no budget lines still shows (otherActuals)
+  const fundIds = q.fundId ? [q.fundId] : [...new Set([...rows.map((r) => r.fund_id), ...(await fundsInUse(req.gp.id))])];
+  const yearIds = [...new Set(rows.map((r) => r.financial_year_id))];
+  const actuals = await yearActuals(req.gp.id, yearIds.flatMap((financialYearId) => fundIds.map((fundId) => ({ financialYearId, fundId }))));
+  const lines = rows.map((r) => toLine(r, lineActual(actuals, r)));
   const KEYS = ['prev2Actual', 'prevActual', 'panchayatEstimate', 'approvedEstimate', 'openingBalance'];
   const sum = (list, k) => R(list.reduce((s, l) => s + P(l[k]), 0));
   const counted = (list) => list.filter((l) => l.status !== 'rejected');
@@ -265,6 +285,7 @@ router.get('/report', allow(C.PERM.n1Report, 'list'), validate({ query: z.object
     gp: req.gp,
     groups,
     totals: { jama: totalsOf(lines.filter((l) => l.kind === 'jama')), kharch: totalsOf(lines.filter((l) => l.kind === 'kharch')), all: totalsOf(lines) },
+    otherActuals: await otherActuals(actuals, rows, q.kind), // not part of any total above
     reserves: C.BUDGET_RESERVES.map((x) => ({ ...x, amount: R(Math.round((P(sum(counted(lines.filter((l) => l.kind === 'kharch')), 'approvedEstimate')) * x.pct) / 100)) })),
   });
 });

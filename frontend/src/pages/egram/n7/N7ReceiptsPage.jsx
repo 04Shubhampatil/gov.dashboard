@@ -44,7 +44,7 @@ function Screen() {
   const api = useMemo(() => egramApi.n7(gp.id), [gp.id]);
   const years = useFinancialYears();
   const [f, setF] = useState({ financialYearId: '', fundId: '', bookId: '', state: 'all' }); // cancelled entries are listed too (marked); the स्थिती filter narrows it
-  const [books, setBooks] = useState([]);
+  const [allBooks, setAllBooks] = useState([]);
   const [funds, setFunds] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [banks, setBanks] = useState([]);
@@ -58,10 +58,15 @@ function Screen() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // no year is pre-selected: the list opens on every year
+  // no year is pre-selected: the list opens on every year, so books of every year are loaded and labelled with it
   useEffect(() => {
-    if (f.financialYearId) api.books(f.financialYearId).then(setBooks).catch(() => setBooks([]));
-  }, [api, f.financialYearId]);
+    api.books().then(setAllBooks).catch(() => setAllBooks([]));
+  }, [api]);
+  const books = useMemo(() => {
+    if (f.financialYearId) return allBooks.filter((b) => String(b.financialYearId) === f.financialYearId);
+    const yearOf = Object.fromEntries(years.map((y) => [y.value, y.label]));
+    return allBooks.map((b) => (yearOf[b.financialYearId] ? { ...b, label: `${b.label} · ${yearOf[b.financialYearId]}` } : b));
+  }, [allBooks, years, f.financialYearId]);
   useEffect(() => {
     mastersApi.options('fund-name').then((l) => setFunds(l.map((x) => ({ value: x.id, label: x.name })))).catch(() => {});
     mastersApi.options('up-lekhashirsh', { transactionType: 'jama' }).then((l) => setAccounts(l.map((x) => ({ value: x.id, label: x.accountHeadNo ? `${x.name} (${x.accountHeadNo})` : x.name })))).catch(() => {});
@@ -74,7 +79,9 @@ function Screen() {
 
   const openAdd = () => {
     setErrors({});
-    const b = books.find((x) => !x.full);
+    // a receipt belongs to its book's year, so only a book of the chosen (or current) year is pre-selected
+    const year = f.financialYearId || String(years.find((y) => y.isCurrent)?.value ?? '');
+    const b = books.find((x) => !x.full && String(x.financialYearId) === year);
     setV({ ...EMPTY, bookId: b ? String(b.value) : '', fundId: funds.length === 1 ? String(funds[0].value) : '' });
     setOpen(true);
   };
@@ -93,7 +100,7 @@ function Screen() {
       notifySuccess(`पावती क्र. ${r.receiptNo} तयार झाली — ${rs(r.amount)}`);
       setOpen(false);
       setReloadKey((k) => k + 1);
-      if (f.financialYearId) api.books(f.financialYearId).then(setBooks).catch(() => {});
+      api.books().then(setAllBooks).catch(() => {});
       setViewing(r);
     } catch (err) {
       const e = apiError(err);

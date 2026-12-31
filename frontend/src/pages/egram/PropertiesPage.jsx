@@ -9,6 +9,7 @@ import DataTable from '../../components/DataTable';
 import RowActions from '../../components/RowActions';
 import DetailList from '../../components/DetailList';
 import RequireGp from '../../components/egram/RequireGp';
+import PendingAppBar from '../../components/egram/PendingAppBar';
 import { Badge, Button, Drawer, Select, StatusBadge } from '../../components/ui';
 import useCrud from '../../utils/useCrud';
 import { showApiError } from '../../utils/notify';
@@ -87,6 +88,7 @@ function Screen() {
   const [opts, setOpts] = useState({ wards: [], roads: [], milkatTypes: [] });
   const [f, setF] = useState({ wardId: '', roadId: '', milkatTypeId: '' });
   const [viewing, setViewing] = useState(null);
+  const [onlyPending, setOnlyPending] = useState(false);
 
   useEffect(() => {
     api.options().then(setOpts).catch(showApiError);
@@ -110,7 +112,7 @@ function Screen() {
     { header: 'मजले', key: 'floorCount', align: 'center', render: (r) => <Badge>{r.floorCount}</Badge> },
     { header: 'क्षेत्रफळ', key: 'totalAreaSqft', sortKey: 'totalAreaSqft', align: 'right', render: (r) => sqft(r.totalAreaSqft) },
     { header: 'एकूण कर', key: 'totalTax', sortKey: 'totalTax', align: 'right', render: (r) => <span className="font-semibold tabular-nums">{rupee(r.totalTax)}</span>, excel: (r) => r.totalTax },
-    { header: 'स्थिती', key: 'isActive', render: (r) => <StatusBadge active={r.isActive} />, excel: (r) => (r.isActive ? 'सक्रिय' : 'निष्क्रिय') },
+    { header: 'स्थिती', key: 'isActive', render: (r) => <StatusBadge active={r.isActive} pending={r.pending} />, excel: (r) => (r.isActive ? 'सक्रिय' : r.pending ? 'मंजुरी बाकी (ॲप)' : 'निष्क्रिय') },
     {
       header: 'कृती',
       export: false,
@@ -128,10 +130,11 @@ function Screen() {
   return (
     <>
       <PageHeader title="मालमत्ता नोंदणी व कर आकारणी" subtitle="नमुना क्रमांक ८" description="मालमत्ता, मजले व त्यावरील कर (एकत्रित प्रणाली)" actions={addBtn} />
+      <PendingAppBar api={api} reloadKey={crud.reloadKey} only={onlyPending} setOnly={setOnlyPending} onNew={crud.reload} />
       <DataTable
         columns={columns}
         fetcher={api.list}
-        params={f}
+        params={onlyPending ? { ...f, status: 'pending' } : f}
         reloadKey={crud.reloadKey}
         excelName={`नमुना ८ मालमत्ता — ${gp.nameMr || gp.nameEn}`}
         caption="Property register"

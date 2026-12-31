@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Building2, CalendarDays, CheckCircle2, Circle, FileText, Home, IndianRupee, Landmark, Layers, ListChecks, Plus, RefreshCw, Ruler } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Building2, CalendarDays, CheckCircle2, Circle, FileText, Home, IndianRupee, Landmark, Layers, ListChecks, Plus, RefreshCw, Ruler, Smartphone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useGp, gpPath } from '../../context/GpContext';
 import { egramApi } from '../../api/egram';
@@ -54,6 +54,8 @@ function Screen() {
   const totalArea = (d?.byType || []).reduce((s, x) => s + x.areaSqft, 0) || 1;
   const canRegister = can('legacy-44', 'list');
   const canCreate = can('legacy-44', 'create');
+  // नमुना ८ entries from the app, only for the lists this user may open
+  const pendingEntries = (d?.pendingEntries || []).filter((e) => can(SETUP_MODULE[e.key] || 'legacy-44', 'list'));
   const name = user?.fullName?.split(' ')[0] || user?.username || '';
 
   return (
@@ -103,6 +105,23 @@ function Screen() {
         </Panel>
       ) : (
         <>
+          {pendingEntries.length > 0 && (
+            <section aria-labelledby="gp-pending" className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
+              <h2 id="gp-pending" className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+                <Smartphone className="size-4" aria-hidden="true" /> मोबाईल ॲपमधून आलेल्या नोंदी — मंजुरी बाकी
+              </h2>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {pendingEntries.map((e) => (
+                  <li key={e.key}>
+                    <Link to={`/gp/n8/${e.key}`} className="inline-flex h-9 items-center gap-2 rounded-lg border border-amber-200 bg-white px-3 text-sm font-medium text-ad-text hover:border-amber-400">
+                      {e.label}
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 tabular-nums">{n(e.count)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi icon={Home} tone="blue" label="नोंदवलेल्या मालमत्ता" value={n(t.properties)} sub={`एकूण क्षेत्रफळ ${n(Math.round(t.areaSqft || 0))} चौ.फू.`} loading={loading} />
             <Kpi icon={Building2} tone="purple" label="एकूण भांडवली मूल्य" value={money(t.valuation)} sub="सर्व मजले व खुल्या जागा" loading={loading} />

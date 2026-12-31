@@ -27,6 +27,15 @@ export const egramApi = {
     };
   },
 
+  /** ॲप वापरकर्ते: citizens who sign in to the mobile app — backend modules/egram/mobileUsers.js. */
+  appUsers: (gpId) => {
+    const base = `/egram/${gpId}/mobile/users`;
+    return {
+      list: (params) => client.get(base, { params }).then(unwrapList),
+      setStatus: (id, isActive) => client.patch(`${base}/${id}/status`, { isActive }).then(unwrap),
+    };
+  },
+
   /** दाखले अर्ज from the mobile app (citizens and office) — backend modules/egram/mobile.js. */
   certificates: (gpId) => {
     const base = `/egram/${gpId}/mobile/certificates`;

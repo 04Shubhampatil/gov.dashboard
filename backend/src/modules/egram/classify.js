@@ -6,7 +6,7 @@ const { gramFundId } = require('./n5');
 /**
  * Receipts and payments of one fund classified by account head (मुख्य / उप लेखाशीर्ष), over any number of
  * date periods, set against the नमुना १ budget. Shared by नमुना ३ (one period: the year) and नमुना ६
- * (months / progressive totals) so both use the same rules:
+ * (months / progressive totals), and by नमुना १ for its "प्रत्यक्ष" column, so all use the same rules:
  *   जमा  न७ सामान्य पावती → its own account head
  *        न१० कर व फी → each tax head goes to the account chosen in "वसूल खाते ठरवणे"; दंड, नोटिस फी,
  *                      सूट (minus) and unmapped heads become lines under "खाते न ठरवलेली जमा"
@@ -81,6 +81,40 @@ async function periodActuals(gpId, fundId, from, to, isGram, collect) {
   return { actual, unmapped };
 }
 
+/** "वसूल खाते ठरवणे": the account head each tax type is collected into. */
+const collectAccounts = (gpId) =>
+  db('n7_collection_accounts as c').join('m_tax_types as t', 't.id', 'c.tax_type_id').where('c.grampanchayat_id', gpId).whereNull('c.deleted_at').where('c.is_active', 1).select('t.name', 'c.account_id');
+
+/** Ids of the funds a gram panchayat has any receipt or payment in, plus the gram fund (न१० tax has no fund of its own). */
+async function fundsInUse(gpId) {
+  const [gram, ...used] = await Promise.all([
+    gramFundId(),
+    ...['n7_receipts', 'n11_receipts', 'n12_vouchers', 'n19_vouchers', 'n21_salaries'].map((t) => db(t).where('grampanchayat_id', gpId).whereNull('cancelled_at').whereNotNull('fund_id').distinct().pluck('fund_id')),
+  ]);
+  return [...new Set([gram, ...used.flat()].filter(Boolean))];
+}
+
+/**
+ * Whole-year actuals for several year + fund pairs: Map `${financialYearId}:${fundId}` → the Map of
+ * periodActuals (key `${kind}:${upId}` for an account head → { paise, … }).
+ */
+async function yearActuals(gpId, pairs) {
+  const [gram, collect, years] = await Promise.all([
+    gramFundId(),
+    collectAccounts(gpId),
+    db('financial_years').whereIn('id', [...new Set(pairs.map((p) => p.financialYearId))]).select('id', 'start_date', 'end_date'),
+  ]);
+  const day = (d) => String(d).slice(0, 10);
+  const entries = await Promise.all(
+    pairs.map(async ({ financialYearId, fundId }) => {
+      const fy = years.find((y) => y.id === financialYearId);
+      const { actual } = await periodActuals(gpId, fundId, day(fy.start_date), day(fy.end_date), fundId === gram, collect);
+      return [`${financialYearId}:${fundId}`, actual];
+    }),
+  );
+  return new Map(entries);
+}
+
 /**
  * Classified lines of a fund for a year.
  * `periods` = [{ key, from, to }]; each line carries `amounts[key]` (paise) for every period.
@@ -92,7 +126,7 @@ async function classify({ gpId, financialYearId, fundId, periods }) {
   const [budget, collect, moves] = await Promise.all([
     db('n1_budget_lines').where({ grampanchayat_id: gpId, financial_year_id: financialYearId, fund_id: fundId }).whereNull('deleted_at').whereNot('status', 'rejected')
       .select('kind', 'mukhya_id', 'up_id', 'sub_account', 'approved_estimate', 'panchayat_estimate'),
-    db('n7_collection_accounts as c').join('m_tax_types as t', 't.id', 'c.tax_type_id').where('c.grampanchayat_id', gpId).whereNull('c.deleted_at').where('c.is_active', 1).select('t.name', 'c.account_id'),
+    collectAccounts(gpId),
     db('n2_reappropriations').where({ grampanchayat_id: gpId, financial_year_id: financialYearId, fund_id: fundId }).whereNull('deleted_at').select('id', 'kind', 'from_up_id', 'to_up_id', 'amount'),
   ]);
   const perPeriod = await Promise.all(periods.map((p) => periodActuals(gpId, fundId, p.from, p.to, isGram, collect)));
@@ -166,4 +200,4 @@ function bySide(lines) {
   return sides;
 }
 
-module.exports = { classify, bySide, yearAndFund, N10_HEADS };
+module.exports = { classify, yearActuals, fundsInUse, bySide, yearAndFund, N10_HEADS };

@@ -1,13 +1,18 @@
 import { Link } from 'react-router-dom';
-import { Eye, Pencil, Power, Trash2, Users } from 'lucide-react';
+import { Check, Eye, Pencil, Power, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { IconButton } from './ui';
+import { Button, IconButton } from './ui';
 
-/** Row action icon buttons (view / edit / toggle status / delete), each gated by `can(module, action)`. */
+/** Row action icon buttons (view / edit / toggle status / delete), each gated by `can(module, action)`. A row waiting for approval (`row.pending`) gets a full "सक्रिय करा" button. */
 export default function RowActions({ module, row, onView, onEdit, onToggle, onDelete, usersLink, extra }) {
   const { can } = useAuth();
   return (
     <div className="flex items-center justify-end gap-0.5">
+      {row.pending && onToggle && can(module, 'toggle') && (
+        <Button size="sm" variant="success" icon={Check} className="mr-1 whitespace-nowrap" onClick={() => onToggle(row)}>
+          सक्रिय करा
+        </Button>
+      )}
       {onView && can(module, 'view') && <IconButton icon={Eye} label="पहा (View)" tone="brand" onClick={() => onView(row)} />}
       {onEdit && can(module, 'edit') && <IconButton icon={Pencil} label="बदल (Edit)" tone="brand" onClick={() => onEdit(row)} />}
       {usersLink && (
@@ -20,7 +25,7 @@ export default function RowActions({ module, row, onView, onEdit, onToggle, onDe
           </span>
         </span>
       )}
-      {onToggle && can(module, 'toggle') && (
+      {!row.pending && onToggle && can(module, 'toggle') && (
         <IconButton
           icon={Power}
           label={row.isActive ? 'निष्क्रिय करा (Deactivate)' : 'सक्रिय करा (Activate)'}
