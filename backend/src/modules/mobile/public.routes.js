@@ -21,15 +21,19 @@ const { dbRateStore } = require('../../utils/dbRateStore');
  *   POST /mobile/otp/request   { gpId, mobile }                     send a 4-digit OTP
  *   POST /mobile/otp/verify    { gpId, mobile, otp, loginAs }       citizen → citizen session; staff role → normal GP-portal tokens
  *
- * SMS: there is no SMS gateway yet. Outside production (or with OTP_DEV_ECHO=true) the code is returned
- * in the response as `devOtp` and printed in the API log so the app can be tested.
+ * SMS: there is no SMS gateway yet. Outside production, or in production with OTP_DEV_ECHO=true (testing
+ * phase), the code is returned in the response as `devOtp` (the app shows it on the OTP screen) and printed in
+ * the API log. OTP_TEST_NUMBERS (comma-separated mobiles) limits that to those numbers; empty = every number.
+ * Turn OTP_DEV_ECHO off before real use: with it on, anyone who knows a mobile number can sign in as that person.
  */
 const router = Router();
 
 const OTP_TTL_MIN = 5;
 const OTP_MAX_ATTEMPTS = 5;
 const CITIZEN_SESSION_DAYS = 90;
-const echoOtp = !env.isProd || process.env.OTP_DEV_ECHO === 'true';
+const TEST_NUMBERS = new Set((process.env.OTP_TEST_NUMBERS || '').split(',').map((x) => x.trim()).filter(Boolean));
+/** Whether the code is shown (no SMS gateway): always in development; in production only in test mode. */
+const echoOtp = (mobile) => !env.isProd || (process.env.OTP_DEV_ECHO === 'true' && (!TEST_NUMBERS.size || TEST_NUMBERS.has(mobile)));
 const STAFF_LOGIN_AS = GP_ROLES; // gram-sevak, sarpanch, deputy-sarpanch, member, operator
 
 let limiterNo = 0;
@@ -94,8 +98,9 @@ router.post('/otp/request', limiter(8, 15), validate({ body: z.object({ gpId: id
     expires_at: new Date(Date.now() + OTP_TTL_MIN * 60 * 1000),
     ip: req.ip?.slice(0, 45) || null,
   });
-  if (echoOtp) console.log(`[OTP] ${m} @ GP ${gpId}: ${code} (dev only — no SMS gateway configured)`);
-  ok(res, { sent: true, expiresInSec: OTP_TTL_MIN * 60, ...(echoOtp ? { devOtp: code } : {}) }, undefined, 'OTP पाठवला');
+  const echo = echoOtp(m);
+  if (echo) console.log(`[OTP] ${m} @ GP ${gpId}: ${code} (test mode — no SMS gateway configured)`);
+  ok(res, { sent: true, expiresInSec: OTP_TTL_MIN * 60, ...(echo ? { devOtp: code } : {}) }, undefined, 'OTP पाठवला');
 });
 
 const verifySchema = z.object({

@@ -13,7 +13,6 @@ import RequireGp from '../../components/egram/RequireGp';
 import PendingAppBar from '../../components/egram/PendingAppBar';
 import FileField, { FileLink } from '../../components/egram/FileField';
 import useSources from '../../components/egram/useSources';
-import RateSheetTable from '../../components/egram/RateSheetTable';
 import RateSheetImport, { RATE_SHEETS } from '../../components/egram/RateSheetImport';
 import { MeterNote, PrintMeterBill } from '../../components/egram/MeterBits';
 import { Button, Card, Drawer, EmptyState, FormField, Input, Select, StatusBadge, Textarea } from '../../components/ui';
@@ -164,26 +163,7 @@ function MasterScreen({ path, cfg }) {
 
       {RATE_SHEETS[path] && can(cfg.module, 'create') && <RateSheetImport gp={gp} sheet={RATE_SHEETS[path]} onSaved={crud.reload} />}
 
-      {cfg.asSheet && (
-        <RateSheetTable
-          gp={gp}
-          sheet={RATE_SHEETS[path]}
-          module={cfg.module}
-          api={api}
-          params={{ [filterKey]: filter, ...(onlyPending ? { status: 'pending' } : {}) }}
-          reloadKey={crud.reloadKey}
-          filterLabel={filterKey === 'periodId' ? 'कालावधी' : 'आर्थिक वर्ष'}
-          choices={src[cfg.filterSource] || []}
-          filter={filter}
-          onFilter={setFilter}
-          emptyAction={can(cfg.module, 'create') && <Button icon={Plus} variant="secondary" onClick={openAdd}>{cfg.addLabel}</Button>}
-          onView={openView}
-          onEdit={openEdit}
-          onToggle={crud.toggle}
-          onDelete={crud.remove}
-        />
-      )}
-      {!cfg.asSheet && <DataTable
+      <DataTable
         key={path}
         columns={columns}
         fetcher={api.list}
@@ -197,7 +177,7 @@ function MasterScreen({ path, cfg }) {
         excelName={cfg.title}
         caption={cfg.subtitle}
         emptyAction={can(cfg.module, 'create') && <Button icon={Plus} variant="secondary" onClick={openAdd}>{cfg.addLabel}</Button>}
-      />}
+      />
 
       <Drawer
         open={drawer === 'form'}

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, LogIn, LogOut, Mail, Menu, Search, User } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Mail, Menu, Search, User } from 'lucide-react';
 import useMenu from '../../config/useMenu';
 import GpPicker from './GpPicker';
 import { useAuth } from '../../context/AuthContext';
-import { notifyError } from '../../utils/notify';
 import cn from '../ui/cn';
 
 const initials = (name = '') =>
@@ -184,13 +183,10 @@ function UserMenu() {
   );
 }
 
-const EPR_LOGIN_URL = import.meta.env.VITE_EPR_LOGIN_URL;
 const iconBtn =
   'relative size-9 items-center justify-center rounded-lg text-ad-muted transition-colors hover:bg-slate-100 hover:text-ad-text focus-visible:ring-2 focus-visible:ring-ad-primary/40 focus-visible:outline-none';
-const eprCls =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg bg-ad-primary px-2.5 text-sm sm:px-3.5 font-semibold whitespace-nowrap text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-ad-primary/40 focus-visible:ring-offset-2 focus-visible:outline-none sm:inline-flex';
 
-/** Compact white top bar: menu toggle, role title, page search, messages, notifications, EPR login, user menu. */
+/** Compact white top bar: menu toggle, role title, page search, messages, notifications, user menu. */
 export default function Topbar({ onOpenMobile, onToggleRail }) {
   const { user } = useAuth();
   const { portal } = useAuth();
@@ -228,15 +224,6 @@ export default function Topbar({ onOpenMobile, onToggleRail }) {
           <span className="absolute top-2 right-2 size-2 rounded-full bg-rose-500 ring-2 ring-white" aria-hidden="true" />
         </button>
         <span className="mx-1.5 hidden h-6 w-px bg-ad-border sm:block" aria-hidden="true" />
-        {EPR_LOGIN_URL ? (
-          <a href={EPR_LOGIN_URL} target="_blank" rel="noopener noreferrer" className={eprCls} title="EPR login">
-            <LogIn className="size-4" aria-hidden="true" /> <span className="sr-only sm:not-sr-only">EPR login</span>
-          </a>
-        ) : (
-          <button type="button" className={eprCls} title="EPR login" onClick={() => notifyError('EPR login', 'EPR login URL सेट केलेला नाही (set VITE_EPR_LOGIN_URL in frontend/.env)')}>
-            <LogIn className="size-4" aria-hidden="true" /> <span className="sr-only sm:not-sr-only">EPR login</span>
-          </button>
-        )}
         <span className="ml-1">
           <UserMenu />
         </span>

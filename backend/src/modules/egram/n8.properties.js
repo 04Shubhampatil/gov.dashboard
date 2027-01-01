@@ -258,10 +258,10 @@ const masterStatus = (gpId, periodId) =>
     }),
   );
 
-/** Refuses a new property while a master is empty or a rate it needs is missing. */
-async function requireMasters(gpId, b, calc) {
+/** Refuses a new property while a master is empty or a rate it needs is missing. `status` = masterStatus() of the period, when many properties are checked. */
+async function requireMasters(gpId, b, calc, status) {
   const errors = [];
-  const missing = (await masterStatus(gpId, b.periodId)).filter((m) => !m.ready).map((m) => m.label);
+  const missing = (status || (await masterStatus(gpId, b.periodId))).filter((m) => !m.ready).map((m) => m.label);
   if (missing.length) errors.push({ field: 'masters', message: `आधी हे मास्टर्स भरा: ${missing.join(', ')}` });
   else if (calc.warnings.length) errors.push({ field: 'masters', message: calc.warnings.join('; ') });
   if (!b.rrRateId) errors.push({ field: 'rrRateId', message: 'रेडीरेकनर दर निवडा' });
@@ -484,4 +484,4 @@ router.delete('/:id', allow(P, 'delete'), validate({ params: idParam }), async (
 });
 
 module.exports = router;
-Object.assign(module.exports, { getProperty, propertyCols, floorCols, UNCERTIFIED, saveSchema, checkRefs, requireMasters });
+Object.assign(module.exports, { getProperty, propertyCols, floorCols, UNCERTIFIED, saveSchema, checkRefs, requireMasters, masterStatus });

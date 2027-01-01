@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { FileSpreadsheet, Plus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useGp } from '../../context/GpContext';
 import { egramApi } from '../../api/egram';
@@ -10,6 +10,7 @@ import RowActions from '../../components/RowActions';
 import DetailList from '../../components/DetailList';
 import RequireGp from '../../components/egram/RequireGp';
 import PendingAppBar from '../../components/egram/PendingAppBar';
+import PropertySheetImport from '../../components/egram/PropertySheetImport';
 import { Badge, Button, Drawer, Select, StatusBadge } from '../../components/ui';
 import useCrud from '../../utils/useCrud';
 import { showApiError } from '../../utils/notify';
@@ -89,6 +90,7 @@ function Screen() {
   const [f, setF] = useState({ wardId: '', roadId: '', milkatTypeId: '' });
   const [viewing, setViewing] = useState(null);
   const [onlyPending, setOnlyPending] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     api.options().then(setOpts).catch(showApiError);
@@ -129,7 +131,8 @@ function Screen() {
 
   return (
     <>
-      <PageHeader title="मालमत्ता नोंदणी व कर आकारणी" subtitle="नमुना क्रमांक ८" description="मालमत्ता, मजले व त्यावरील कर (एकत्रित प्रणाली)" actions={addBtn} />
+      <PageHeader title="मालमत्ता नोंदणी व कर आकारणी" subtitle="नमुना क्रमांक ८" description="मालमत्ता, मजले व त्यावरील कर (एकत्रित प्रणाली)" actions={addBtn && <>{!importing && <Button variant="secondary" icon={FileSpreadsheet} onClick={() => setImporting(true)}>Excel आयात</Button>}{addBtn}</>} />
+      {importing && <PropertySheetImport gp={gp} options={opts} onSaved={crud.reload} onClose={() => setImporting(false)} />}
       <PendingAppBar api={api} reloadKey={crud.reloadKey} only={onlyPending} setOnly={setOnlyPending} onNew={crud.reload} />
       <DataTable
         columns={columns}

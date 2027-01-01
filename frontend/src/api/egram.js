@@ -95,6 +95,8 @@ export const egramApi = {
 
   /** Rows of one Excel sheet → { saved, errors: [{ rows, message }] }. */
   importRows: (gpId, sheet, rows) => client.post(`/egram/${gpId}/import/${sheet}`, { rows }).then(unwrap),
+  /** क्षेत्रफळ and कर of a properties sheet, nothing saved → [{ rows, floors, totals } | { rows, message }]. */
+  previewProperties: (gpId, rows) => client.post(`/egram/${gpId}/import/properties/preview`, { rows }).then(unwrap),
 
   /** नमुना ८ work on registered properties: फेरफार, बोजा, क्रमांक बदल, पुन्हा आकारणी, प्रमाणीकरण — backend n8.changes.js. */
   changes: (gpId) => {

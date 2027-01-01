@@ -2,10 +2,10 @@ import { Card, FormField, Select, Tabs } from '../../../components/ui';
 
 export const KINDS = [
   { key: 'all', label: 'सर्व कर' },
-  { key: 'house', label: 'घरफाळा' },
+  { key: 'house', label: 'घरपट्टी' },
   { key: 'water', label: 'पाणीपट्टी' },
 ];
-/** घरफाळा = every tax but पाणीपट्टी. */
+/** घरपट्टी = every tax but पाणीपट्टी. */
 export const inKind = (kind, headKey) => kind === 'all' || (headKey === 'water') === (kind === 'water');
 
 export const NO_FILTER = { wardId: '', road: '', propertyId: '' };

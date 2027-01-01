@@ -6,8 +6,8 @@ const { validate } = require('../../middleware/validate');
 const { ok } = require('../../utils/response');
 const { allow } = require('./gpAccess');
 const { DEFS } = require('./gpMasters');
-const { computeProperty } = require('./n8.tax');
-const { saveSchema, checkRefs, requireMasters, propertyCols, floorCols } = require('./n8.properties');
+const { computeProperty, loadContext } = require('./n8.tax');
+const { saveSchema, checkRefs, requireMasters, masterStatus, propertyCols, floorCols } = require('./n8.properties');
 const C = require('./constants');
 const { insertId } = require('../../db/dialect');
 
@@ -90,44 +90,105 @@ async function importMaster(req, path, row, L) {
   await insertId(db(def.table).insert({ ...def.cols(parsed.data), grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
 }
 
-/** Id of the person with this name; added to नाव नोंदणी when new. */
+/** Id of the person with this name; added to नाव नोंदणी when new. The same name noted twice with one mobile is one person. */
 async function personId(trx, req, name, field) {
   const n = plain(name);
-  const hits = await trx('gp_persons').where({ grampanchayat_id: req.gp.id, name: n, is_active: 1 }).whereNull('deleted_at').select('id');
-  if (hits.length > 1) throw fail(field, `"${n}" या नावाच्या एकापेक्षा जास्त व्यक्ती आहेत — ही मालमत्ता फॉर्ममधून भरा`);
+  if (n.length > 150) throw fail(field, 'नाव फार मोठे आहे');
+  const hits = await trx('gp_persons').where({ grampanchayat_id: req.gp.id, name: n, is_active: 1 }).whereNull('deleted_at').orderBy('id').select('id', 'mobile');
+  if (hits.length > 1 && !(hits[0].mobile && hits.every((h) => h.mobile === hits[0].mobile))) throw fail(field, `"${n}" या नावाच्या एकापेक्षा जास्त व्यक्ती आहेत — ही मालमत्ता फॉर्ममधून भरा`);
   if (hits.length) return hits[0].id;
   return insertId(trx('gp_persons').insert({ grampanchayat_id: req.gp.id, name: n, created_by: req.user.id, updated_by: req.user.id }));
 }
 
-/** One property = every sheet row with its number; each row is one floor, and the first row gives the property's details. */
-async function importProperty(req, rows, L) {
+/**
+ * One property = every sheet row with its number; each row is one floor, and the first row gives the property's details.
+ * Rows come with names (Excel आयात page) or with ids already chosen in the browser (register sheet on the property list).
+ */
+function propertyDraft(rows, L, people) {
+  const [r] = rows;
+  const yes = (v) => ['yes', 'आहे', 'होय', 'हो', 'y', '1'].includes(norm(v));
+  const rr = r.rrRateId || pick(L.rr, r.rrRate, 'rrRateId', 'रेडीरेकनर दर');
+  const water = pick(fromList(C.WATER_TYPES), r.waterType, 'waterType', 'पाणीवापर प्रकार');
+  const manualWater = !water && Number(r.waterTax) > 0; // an amount that is none of the village's water rates
+  const parsed = saveSchema.safeParse({
+    periodId: r.periodId || pick(L.period(N8), r.period, 'periodId', 'कालावधी'), wardId: r.wardId || pick(L.ward, r.wardNo, 'wardId', 'वॉर्ड'), roadId: r.roadId || pick(L.road, r.road, 'roadId', 'रस्ता'), propertyNo: plain(r.propertyNo),
+    citySurveyNo: plain(r.citySurveyNo), gatNo: plain(r.gatNo), hasToilet: isBlank(r.toilet) ? null : yes(r.toilet) ? 'yes' : 'no', ...people, rrRateId: rr, formula: plain(r.formula) || 1,
+    applyWater: manualWater || Boolean(water && water !== 'none'), manualWater, waterTax: manualWater ? r.waterTax : null, waterType: water, nalSize: pick(fromList(C.NAL_SIZES), r.nalSize, 'nalSize', 'नळ व्यास'), nalCount: water && water !== 'none' ? 1 : null,
+    otherInfo: plain(r.otherInfo), remarks: plain(r.remarks),
+    floors: rows.map((f) => ({ floor: pick(fromList(C.FLOORS), f.floor, 'floor', 'मजला'), milkatTypeId: f.milkatTypeId || pick(L.milkat, f.milkatType, 'milkatTypeId', 'मिळकत प्रकार'), usageId: f.usageId || pick(L.usage, f.usage, 'usageId', 'मालमत्ता वापर'), rrRateId: f.rrRateId || rr, unit: ['m', 'मीटर'].includes(norm(f.unit)) ? 'm' : 'ft', length: plain(f.length), width: plain(f.width), constructionYear: plain(f.constructionYear), age: plain(f.age) })),
+  });
+  if (!parsed.success) throw ApiError.validation(parsed.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
+  return parsed.data;
+}
+
+/** Rates and filled masters of each period, read once per request. */
+function periodCache(gp) {
+  const seen = new Map();
+  return (periodId) => {
+    if (!seen.has(periodId)) seen.set(periodId, Promise.all([loadContext(gp, periodId), masterStatus(gp.id, periodId)]));
+    return seen.get(periodId);
+  };
+}
+
+/** Calculates the property and refuses it while a master or rate is missing. */
+async function assess(req, b, cache) {
+  const [ctx, status] = await cache(b.periodId);
+  const calc = await computeProperty(req.gp, b, ctx);
+  await requireMasters(req.gp.id, b, calc, status);
+  return calc;
+}
+
+async function importProperty(req, rows, L, cache) {
   const [r] = rows;
   if (isBlank(r.owner)) throw fail('ownerId', 'मालमत्ता धारकाचे नाव आवश्यक');
-  const yes = (v) => ['yes', 'आहे', 'होय', 'हो', 'y', '1'].includes(norm(v));
-  const rr = pick(L.rr, r.rrRate, 'rrRateId', 'रेडीरेकनर दर');
-  const water = pick(fromList(C.WATER_TYPES), r.waterType, 'waterType', 'पाणीवापर प्रकार');
   await db.transaction(async (trx) => {
     const ownerId = await personId(trx, req, r.owner, 'ownerId');
+    const spouseId = isBlank(r.spouse) ? null : await personId(trx, req, r.spouse, 'spouseId');
     const occupantId = isBlank(r.occupant) || ['खुद्द', 'स्वतः'].includes(plain(r.occupant)) ? ownerId : await personId(trx, req, r.occupant, 'occupantId');
-    const parsed = saveSchema.safeParse({
-      periodId: pick(L.period(N8), r.period, 'periodId', 'कालावधी'), wardId: pick(L.ward, r.wardNo, 'wardId', 'वॉर्ड'), roadId: pick(L.road, r.road, 'roadId', 'रस्ता'), propertyNo: plain(r.propertyNo),
-      citySurveyNo: plain(r.citySurveyNo), gatNo: plain(r.gatNo), hasToilet: isBlank(r.toilet) ? null : yes(r.toilet) ? 'yes' : 'no', ownerId, occupantId, rrRateId: rr, formula: plain(r.formula) || 1,
-      applyWater: Boolean(water && water !== 'none'), waterType: water, nalSize: pick(fromList(C.NAL_SIZES), r.nalSize, 'nalSize', 'नळ व्यास'), nalCount: water && water !== 'none' ? 1 : null, remarks: plain(r.remarks),
-      floors: rows.map((f) => ({ floor: pick(fromList(C.FLOORS), f.floor, 'floor', 'मजला'), milkatTypeId: pick(L.milkat, f.milkatType, 'milkatTypeId', 'मिळकत प्रकार'), usageId: pick(L.usage, f.usage, 'usageId', 'मालमत्ता वापर'), rrRateId: rr, unit: ['m', 'मीटर'].includes(norm(f.unit)) ? 'm' : 'ft', length: plain(f.length), width: plain(f.width), constructionYear: plain(f.constructionYear) })),
-    });
-    if (!parsed.success) throw ApiError.validation(parsed.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
-    const b = parsed.data;
+    const b = propertyDraft(rows, L, { ownerId, spouseId, occupantId });
     // people added a moment ago are not visible outside this transaction, so they are left out of the reference check
-    await checkRefs(req.gp.id, { ...b, ownerId: null, occupantId: null });
-    const calc = await computeProperty(req.gp, b);
-    await requireMasters(req.gp.id, b, calc);
+    await checkRefs(req.gp.id, { ...b, ownerId: null, spouseId: null, occupantId: null });
+    const calc = await assess(req, b, cache);
     const id = await insertId(trx('properties').insert({ ...propertyCols(b, calc), property_key: `${req.gp.id}:${b.propertyNo}`, grampanchayat_id: req.gp.id, created_by: req.user.id, updated_by: req.user.id }));
     await trx('property_floors').insert(floorCols(id, calc));
   });
 }
 
+/** Rows of a properties sheet by मालमत्ता क्र.: [[index, …], …]. */
+function byProperty(rows) {
+  const groups = new Map();
+  rows.forEach((r, i) => {
+    const key = plain(r.propertyNo) || `row-${i}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  });
+  return [...groups.values()];
+}
+
 const reasonOf = (e) => (e.details?.length ? e.details.map((d) => d.message).join('; ') : e.message);
 const body = z.object({ rows: z.array(z.record(z.string().max(40), z.union([z.string().max(500), z.number(), z.null()]))).min(1, 'शीटमध्ये माहिती नाही').max(200) });
+
+/** क्षेत्रफळ and कर of the sheet's properties, before saving: [{ rows, floors, totals } | { rows, message }]. Nothing is saved. */
+router.post('/properties/preview', allow(C.PERM.register, 'create'), validate({ body }), async (req, res) => {
+  const { rows } = req.valid.body;
+  const L = await lookups(req.gp.id);
+  const cache = periodCache(req.gp);
+  const taken = new Set(await db('properties').whereIn('property_key', rows.map((r) => `${req.gp.id}:${plain(r.propertyNo)}`)).pluck('property_key'));
+  const out = [];
+  for (const idx of byProperty(rows)) {
+    try {
+      if (isBlank(rows[idx[0]].owner)) throw fail('ownerId', 'मालमत्ता धारकाचे नाव आवश्यक');
+      const b = propertyDraft(idx.map((i) => rows[i]), L, { ownerId: 1, occupantId: 1 }); // people are looked up when saving
+      if (taken.has(`${req.gp.id}:${b.propertyNo}`)) throw fail('propertyNo', 'हा मालमत्ता क्रमांक आधीच नोंदवलेला आहे');
+      const { floors, totals } = await assess(req, b, cache);
+      out.push({ rows: idx, floors, totals });
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      out.push({ rows: idx, message: reasonOf(e) });
+    }
+  }
+  ok(res, out);
+});
 
 router.post('/:sheet', (req, res, next) => {
   const def = req.params.sheet === 'properties' ? { perm: C.PERM.register } : SHEETS[req.params.sheet] && defOf(req.params.sheet);
@@ -139,14 +200,8 @@ router.post('/:sheet', (req, res, next) => {
   // [row numbers in the request, work]
   const jobs = [];
   if (sheet === 'properties') {
-    const groups = new Map();
-    rows.forEach((r, i) => {
-      const no = plain(r.propertyNo);
-      const key = no || `row-${i}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(i);
-    });
-    for (const idx of groups.values()) jobs.push([idx, () => importProperty(req, idx.map((i) => rows[i]), L)]);
+    const cache = periodCache(req.gp);
+    for (const idx of byProperty(rows)) jobs.push([idx, () => importProperty(req, idx.map((i) => rows[i]), L, cache)]);
   } else rows.forEach((r, i) => jobs.push([[i], () => importMaster(req, sheet, r, L)]));
 
   const errors = [];

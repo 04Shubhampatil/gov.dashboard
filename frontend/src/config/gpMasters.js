@@ -38,6 +38,8 @@ const BOOK_NAMUNA = [
 ];
 
 const rupee = (v) => (v === null || v === undefined ? '—' : `₹${Number(v).toLocaleString('en-IN')}`);
+/** A tax rate (not an amount): 3.5 → "3.50". */
+const rate2 = (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(2));
 
 export const GP_MASTERS = {
   periods: {
@@ -117,7 +119,6 @@ export const GP_MASTERS = {
     title: 'मिळकत कर दर माहिती',
     subtitle: 'Property tax rates',
     description: 'ग्रा.पं.ने ठरवलेला कर दर (प्रति ₹१००० भांडवली मूल्य)',
-    asSheet: true, // the list is shown as the village's printed table (`table` of its sheet, components/egram/RateSheetTable.jsx)
     module: 'legacy-53',
     addLabel: 'मिळकत कर दर जोडा',
     filterSource: 'periods',
@@ -148,13 +149,21 @@ export const GP_MASTERS = {
         },
       },
     ],
+    columns: [
+      { header: 'बांधकाम प्रकार/मिळकत प्रकार', key: 'milkatType', sortKey: 'milkatType', strong: true },
+      // left empty by the village: the state's rate, which is the one the assessment uses
+      { header: 'रेडीरेकनर दर', key: 'constructionRate', align: 'right', render: (r) => (r.constructionRate === null && r.defaultConstructionRate ? `${rupee(r.defaultConstructionRate)} (शासन)` : rupee(r.constructionRate)) },
+      { header: 'किमान दर', key: 'minRate', align: 'right', render: (r) => rate2(r.minRate) },
+      { header: 'कमाल दर', key: 'maxRate', align: 'right', render: (r) => rate2(r.maxRate) },
+      { header: 'ग्रा.पं.कर दर', key: 'rate', sortKey: 'rate', align: 'right', render: (r) => rate2(r.rate) },
+      { header: 'कालावधी', key: 'period' },
+    ],
   },
   'rr-rates': {
     title: 'रेडिरेकनर दर माहिती',
     subtitle: 'Ready reckoner rates',
     description: 'जमीन / इमारतीचे वार्षिक मूल्य दर (₹ प्रति चौ.मी.)',
     module: 'legacy-55',
-    asSheet: true,
     filterSource: 'financialYears',
     filterKey: 'financialYearId',
     addLabel: 'रेडिरेकनर दर जोडा',
@@ -168,6 +177,15 @@ export const GP_MASTERS = {
       { name: 'gpRate', label: 'ग्रा.पं.कर दर', type: 'decimal' },
       { name: 'minRate', label: 'किमान दर', type: 'decimal' },
       { name: 'maxRate', label: 'कमाल दर', type: 'decimal' },
+    ],
+    columns: [
+      { header: 'जमिन प्रकार', key: 'partType', sortKey: 'partType', strong: true },
+      { header: 'जमिनीचा प्रकार', key: 'landTypeLabel' },
+      { header: 'रेडीरेकनर दर', key: 'annualRate', sortKey: 'annualRate', align: 'right', render: (r) => rupee(r.annualRate) },
+      { header: 'किमान दर', key: 'minRate', align: 'right', render: (r) => rate2(r.minRate) },
+      { header: 'कमाल दर', key: 'maxRate', align: 'right', render: (r) => rate2(r.maxRate) },
+      { header: 'ग्रा.पं.कर दर', key: 'gpRate', align: 'right', render: (r) => rate2(r.gpRate) },
+      { header: 'आर्थिक वर्ष', key: 'financialYear', sortKey: 'financialYear' },
     ],
   },
   'water-rates': {

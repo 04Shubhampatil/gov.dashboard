@@ -20,7 +20,7 @@ const money = (v) => toMarathiDigits(Number(v).toLocaleString('en-IN', Number.is
 
 /**
  * The nine figures of a demand: मागणी, वसूल, बाकी × मागील, चालू, एकूण.
- * "घरफाळा" is every tax but पाणीपट्टी, with दंड, नोटीस फी and सूट, so घरफाळा + पाणीपट्टी = सर्व कर.
+ * "घरपट्टी" is every tax but पाणीपट्टी, with दंड, नोटीस फी and सूट, so घरपट्टी + पाणीपट्टी = सर्व कर.
  */
 function figures(r, kind) {
   const heads = r.heads.filter((h) => inKind(kind, h.key));

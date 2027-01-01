@@ -1,5 +1,5 @@
 import { mastersApi } from '../api/masters';
-import { amount, findTable, letters, periodTitle, sheetTitle, text, whole } from './rateSheet';
+import { amount, findTable, letters, sheetTitle, text, whole } from './rateSheet';
 
 /**
  * The "बांधकाम" table of the village: अ.क्र. | बांधकाम प्रकार/मिळकत प्रकार | रेडीरेकनर दर | किमान दर | कमाल दर | ग्रा.पं.कर दर.
@@ -55,15 +55,6 @@ export const TAX_RATE_SHEET = {
   heads: ['अ.क्र.', 'बांधकाम प्रकार/मिळकत प्रकार', 'रेडीरेकनर दर', 'किमान दर', 'कमाल दर', 'ग्रा.पं.कर दर'],
   widths: [8, 60, 16, 12, 12, 16],
   note: 'ज्या प्रकाराचा ग्रा.पं. दर रिकामा असेल ती ओळ वगळली जाते. रेडीरेकनर दर रिकामा ठेवल्यास जिल्ह्याचा / शासनाचा दर वापरला जाईल.',
-  table: {
-    group: (r) => r.periodId,
-    label: (r) => r.period,
-    title: (r) => periodTitle(r.period.split('-').map(Number)),
-    name: (r) => r.milkatType,
-    figures: (r) => [r.constructionRate, r.minRate, r.maxRate, r.rate],
-    // left empty by the village: the state's rate, which is the one the assessment uses
-    fallback: (r) => (r.defaultConstructionRate ? `${whole(r.defaultConstructionRate)} (शासन)` : null),
-  },
   load: () => mastersApi.options('milkat-type'),
   read(cells, types) {
     const t = findTable(cells, HEADS, ['type', 'rate']);

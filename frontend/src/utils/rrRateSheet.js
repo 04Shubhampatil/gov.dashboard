@@ -27,13 +27,6 @@ export const RR_RATE_SHEET = {
   heads: ['अ.क्र.', 'जमिन प्रकार', 'रेडीरेकनर दर', 'किमान दर', 'कमाल दर', 'ग्रा.पं.कर दर'],
   widths: [8, 48, 16, 12, 12, 16],
   note: 'ज्या ओळीत रेडीरेकनर दर रिकामा असेल ती वगळली जाते.',
-  table: {
-    group: (r) => r.financialYearId,
-    label: (r) => r.financialYear,
-    title: (r) => `आर्थिक वर्ष ${r.financialYear}`,
-    name: (r) => nameOf(r.partType, r.landType),
-    figures: (r) => [r.annualRate, r.minRate, r.maxRate, r.gpRate],
-  },
   load: () => mastersApi.options('readyreckoner-part-type'),
   read(cells, parts) {
     const t = findTable(cells, HEADS, ['part', 'rate']);

@@ -8,3 +8,4 @@ uploads/
 coverage/
 .env.*
 !.env.example
+docs/client-testing/

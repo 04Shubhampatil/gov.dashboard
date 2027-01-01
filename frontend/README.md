@@ -34,4 +34,4 @@ src/
 
 Routes: `/login`, `/dashboard`, `/profile`, `/privileges`, `/masters/grampanchayat`, `/masters/grampanchayat/:id/users`, `/masters/users`, `/masters/light-water-tax`, `/masters/construction-rate`, `/masters/depreciation-rate`, `/masters/:key` (generic masters rendered from `GET /masters` field metadata).
 
-Feature inventory: `../docs/PARITY.md`. Optional `VITE_EPR_LOGIN_URL` shows the header "EPR login" button.
+Feature inventory: `../docs/PARITY.md`.
