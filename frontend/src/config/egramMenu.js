@@ -102,7 +102,7 @@ export const EGRAM_SECTIONS = [
       page('/gp/n8/light-health-rates', 'आरोग्य व दिवाबत्ती कर माहिती', 52),
       page('/gp/n8/tax-rates', 'मिळकत कर दर माहिती', 53),
       page('/gp/n8/water-rates', 'पाणीपट्टी कर', 54),
-      page('/gp/n8/rr-rates', 'रेडिरेकनर दर माहिती', 55),
+      page('/gp/n8/rr-rates', 'जमीन रेडिरेकनर दर माहिती', 55),
     ],
   },
   {

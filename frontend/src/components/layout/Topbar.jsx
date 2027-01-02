@@ -37,18 +37,8 @@ function GlobalSearch() {
 
   useEffect(() => {
     const onDoc = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
-    const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        inputRef.current?.focus();
-      }
-    };
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDoc);
   }, []);
 
   const go = (l) => {
@@ -89,11 +79,8 @@ function GlobalSearch() {
             setOpen(false);
           }
         }}
-        className="h-9 w-full rounded-lg border border-ad-border bg-ad-bg pr-14 pl-9 text-sm text-ad-text placeholder:text-slate-400 transition-colors focus:border-ad-primary focus:bg-white focus:ring-4 focus:ring-ad-primary/10 focus:outline-none"
+        className="h-9 w-full rounded-lg border border-ad-border bg-ad-bg pr-3 pl-9 text-sm text-ad-text placeholder:text-slate-400 transition-colors focus:border-ad-primary focus:bg-white focus:ring-4 focus:ring-ad-primary/10 focus:outline-none"
       />
-      <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 text-[10px] font-medium text-slate-400 dark:border-slate-700 dark:bg-slate-900">
-        Ctrl K
-      </kbd>
       {open && q.trim() && (
         <ul id="global-search-list" role="listbox" className="absolute top-full right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-pop dark:border-slate-700 dark:bg-slate-900">
           {results.length === 0 ? (

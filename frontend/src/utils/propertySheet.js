@@ -2,16 +2,17 @@ import { findTable, letters, text } from './rateSheet';
 
 /**
  * Properties in an Excel sheet → new properties. Two layouts are read:
- * - the ordinary table of the नमुना Excel: one heading row, one line per floor, लांबी and रुंदी in columns of their own;
+ * - the ordinary table of the नमुना Excel: the columns of नमुना ८ under one heading row, one line per floor, लांबी and
+ *   रुंदी in columns of their own. मालमत्ता क्र., बांधकाम वर्ष, मालकाचे नाव and क्षेत्रफळ are enough; the rest may be blank;
  * - the printed नमुना ८ register (27 columns, two heading rows), with "मि.क्र. १२५ | owner, spouse" on a line of its own or not.
  * Area, rates, घसारा, भांडवली मूल्य and the taxes are not taken from the file: the server calculates them. Where the file
  * does give such a figure and it differs, `differences` tells so.
  */
 const HEADS = {
   no: /^(मिळकत|मालमत्ता|मि)(क्र|नं|नंबर)/, ward: /^(वॉर्ड|वार्ड)/, road: /^रस्त/, survey: /^(सर्|सिटी|सिस)/, gat: /^गट/, owner: /^(मालक|मालमत्ताधारक|मिळकतधारक|करदा)/, occupant: /^भोग/, spouse: /^(पत्नी|पती|सहधारक)/,
-  desc: /वर्णन|^मिळकतप्रकार/, year: /वर्ष$/, area: /^क्षे/, length: /^लांबी/, width: /^रुंदी/, rates: /^रेड[िी]रेकनर/, depreciation: /^घसारा/, weight: /^भारांक/, taxRate: /^कराचादर/, taxes: /^कराचीरक्कम/, remarks: /शेरा/,
+  desc: /वर्णन|^मिळकतप्रकार/, year: /वर्ष$/, area: /^क्षे(?!त्रफळ\(चौमी)/, length: /^लांबी/, width: /^रुंदी/, rates: /^रेड[िी]रेकनर/, depreciation: /^घसारा/, weight: /^भारांक/, taxRate: /^कराचादर/, taxes: /^कराचीरक्कम/, remarks: /शेरा/,
   // in the ordinary table; the register has these in its second heading row (SUB)
-  land: /^जम[िी]नदर/, construction: /^बांधकामदर/, water: /^पाणी/, total: /^एक[ुू]ण/,
+  land: /^जम[िी]नदर|^रेड[िी]रेकनरदरजम[िी]न/, construction: /^बांधकामदर|^रेड[िी]रेकनरदरबांधकाम/, water: /^पाणी/, total: /^एक[ुू]ण/,
 };
 const SUB = { land: /^जम/, construction: /^बांधका/, water: /^पाणी/, total: /^एक[ुू]ण/ };
 const squash = (v) => text(v).replace(/[\s.]/g, '');
@@ -21,11 +22,13 @@ const figure = (v) => {
   const m = text(v).replace(/,/g, '').match(/\d+(\.\d+)?/);
   return m ? Number(m[0]) : null;
 };
+/** The whole area in one figure: "७०२" or "७०२ चौ.फु.". */
+const WHOLE = /^(\d+(?:\.\d+)?)\s*(?:चौ[.\s]*फ\S*)?$/;
 const SIZE = /(\d+(?:\.\d+)?)\s*(?:फ[ुू]\S*|ft|मी\S*|m)?\s*[*xX×]\s*(\d+(?:\.\d+)?)\s*(मी|m)?/;
 
 /** Cells of the sheet → [{ no, owner, spouse, …, floors: [{ lineNo, … }] }], or null when it is not this register. */
 export function readPropertySheet(cells) {
-  const t = findTable(cells, HEADS, ['owner', 'desc', 'area']) || findTable(cells, HEADS, ['owner', 'desc', 'length', 'width']);
+  const t = findTable(cells, HEADS, ['owner', 'desc', 'area']) || findTable(cells, HEADS, ['owner', 'desc', 'length', 'width']) || findTable(cells, HEADS, ['no', 'owner', 'area']);
   if (!t) return null;
   const col = Object.fromEntries(Object.entries(t.at).map(([k, l]) => [k, l[0]]));
   const sub = t.lines[0]?.cells.map(squash) || [];
@@ -45,7 +48,9 @@ export function readPropertySheet(cells) {
     if (!filled.length || (i === 0 && twoHeads) || filled.some((c) => /^एक[ुू]ण$/.test(c)) || (filled.length > 4 && /^\d+$/.test(get('desc')))) return;
     const label = filled.find((c) => /^(मि|मिळकत|मालमत्ता)[.\s]*क्र/.test(c));
     const no = (label ? (label.match(/[0-9A-Za-z][0-9A-Za-z/\-.]*/) || [''])[0] : get('no')).replace(/\.$/, '');
-    const area = col.area === undefined ? (get('length') || get('width')) && `${get('length')} * ${get('width')}` : get('area');
+    const whole = get('area');
+    const sides = col.area === undefined ? get('length') || get('width') : get('length') && get('width');
+    const area = sides ? `${get('length')} * ${get('width')}${WHOLE.test(whole) ? `=${whole}` : ''}` : whole;
     if (!get('desc') && !area) {
       // the property's own line; anything else without a description is a note
       if (no || get('owner')) start(lineNo, no, get('owner') || filled.filter((c) => c !== label && c !== no).pop() || '');
@@ -153,9 +158,11 @@ export function propertyRows(x, ctx, choice, types) {
     if (!d.sure) names.push({ name: d.name, typeId: types[d.name] ?? d.typeId });
     const typeId = d.sure ? d.typeId : types[d.name] ?? d.typeId;
     const open = Boolean(ctx.milkatTypes.find((m) => String(m.value) === String(typeId))?.isOpenLand);
-    no(!typeId, `"${d.name}" साठी वर मिळकत प्रकार निवडा`);
-    const size = f.area.replace(/,/g, '').split('=')[0].match(SIZE);
-    no(!size, 'लांबी व रुंदी लिहा, उदा. २६ * २७');
+    no(!typeId, d.name ? `"${d.name}" साठी वर मिळकत प्रकार निवडा` : 'मालमत्तेचे वर्णन लिहिलेले नाही — वर मिळकत प्रकार निवडा');
+    const written = f.area.replace(/,/g, '').split('=')[0].trim();
+    const all = written.match(WHOLE); // only the whole area is known: kept as क्षेत्रफळ × १
+    const size = all ? [all[0], all[1], '1'] : written.match(SIZE);
+    no(!size, 'क्षेत्रफळ किंवा लांबी व रुंदी लिहा, उदा. २६ * २७');
     const old = f.year.match(/(\d+)\s*वर्ष/);
     const year = old ? null : figure(f.year);
     no(!open && !old && !year, 'बांध वर्ष लिहिलेले नाही');

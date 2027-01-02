@@ -81,7 +81,7 @@ export default function PropertySheetImport({ gp, options, onSaved, onClose }) {
     setTypes({});
     try {
       const items = readPropertySheet(await readExcel(f));
-      if (!items) notifyError('फाईलमध्ये नोंदवहीचा तक्ता सापडला नाही', '"मालकाचे नाव", "मालमत्तेचे वर्णन", "लांबी" व "रुंदी" हे रकाने हवेत. "नमुना Excel" डाउनलोड करून त्यात माहिती भरा.');
+      if (!items) notifyError('फाईलमध्ये नोंदवहीचा तक्ता सापडला नाही', '"मालमत्ता क्र.", "बांधकाम वर्ष", "मालकाचे नाव" व "क्षेत्रफळ" हे रकाने हवेत. "नमुना Excel" डाउनलोड करून त्यात माहिती भरा.');
       else if (!items.length) notifyError('तक्त्यात एकही मालमत्ता भरलेली नाही');
       else setFile({ name: f.name, items });
     } catch (err) {
@@ -149,7 +149,7 @@ export default function PropertySheetImport({ gp, options, onSaved, onClose }) {
               <p className="text-sm font-medium text-amber-900">ही वर्णने मिळकत प्रकारांच्या यादीत नाहीत. कर योग्य निघण्यासाठी प्रत्येकाचा प्रकार तपासा.</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {unknown.map(([name, typeId]) => (
-                  <FormField key={name} id={`ps-type-${name}`} label={name}>
+                  <FormField key={name} id={`ps-type-${name}`} label={name || 'वर्णन न लिहिलेल्या मालमत्ता'}>
                     <Select id={`ps-type-${name}`} options={options.milkatTypes} value={typeId ?? ''} placeholder="मिळकत प्रकार निवडा" isClearable={false} onChange={(v) => setTypes((t) => ({ ...t, [name]: v }))} />
                   </FormField>
                 ))}
