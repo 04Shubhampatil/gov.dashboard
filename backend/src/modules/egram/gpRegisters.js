@@ -102,6 +102,45 @@ const L = {
     { value: 'special_domestic', label: 'घरगुती' },
     { value: 'special_commercial', label: 'बिगर घरगुती' },
   ],
+  INSPECTORS: [
+    { value: 'bdo', label: 'गटविकास अधिकारी' },
+    { value: 'ext_officer', label: 'विस्तार अधिकारी' },
+    { value: 'zp', label: 'जिल्हा परिषद अधिकारी' },
+    { value: 'other', label: 'इतर' },
+  ],
+  TCL_RESULT: [
+    { value: 'pending', label: 'अहवाल बाकी' },
+    { value: 'good', label: 'योग्य' },
+    { value: 'poor', label: 'अयोग्य' },
+  ],
+  WATER_RESULT: [
+    { value: 'pending', label: 'अहवाल बाकी' },
+    { value: 'potable', label: 'पिण्यास योग्य' },
+    { value: 'contaminated', label: 'दूषित' },
+  ],
+  WATER_SOURCES: [
+    { value: 'well', label: 'विहीर' },
+    { value: 'borewell', label: 'विंधन विहीर / हातपंप' },
+    { value: 'tank', label: 'पाण्याची टाकी' },
+    { value: 'tap', label: 'नळ' },
+    { value: 'other', label: 'इतर' },
+  ],
+  TCL_KINDS: [
+    { value: 'provision', label: 'तरतूद' },
+    { value: 'opening', label: 'आरंभीचा साठा' },
+    { value: 'purchase', label: 'खरेदी' },
+    { value: 'used', label: 'वापर' },
+  ],
+  FC15_KINDS: [
+    { value: 'opening', label: 'आरंभीची शिल्लक' },
+    { value: 'received', label: 'प्राप्त निधी' },
+    { value: 'interest', label: 'व्याज जमा' },
+    { value: 'spent', label: 'खर्च' },
+  ],
+  FC15_PARTS: [
+    { value: 'untied', label: 'अबंधित निधी' },
+    { value: 'tied', label: 'बंधित निधी' },
+  ],
   NAL_SIZES: C.NAL_SIZES,
   WATER_TYPES: C.WATER_TYPES,
   PAYMENT_MODES: C.PAYMENT_MODES,
@@ -109,7 +148,8 @@ const L = {
 
 const snake = (s) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const invalid = (field, message) => ApiError.validation([{ field, message }]);
-const blank = (v) => (v === '' || v === null ? undefined : v);
+/** Empty, or only spaces = not filled. */
+const blank = (v) => (v === null || (typeof v === 'string' && !v.trim()) ? undefined : v);
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -253,6 +293,7 @@ function register(spec) {
     option: spec.option || ((r) => ({ id: r.id, label: r.name })),
     refs: spec.refs || [],
     beforeDelete: spec.beforeDelete,
+    beforeStatus: spec.beforeStatus,
     summary: spec.summary,
   };
 }
@@ -295,6 +336,41 @@ const lastBill = (gpId, meterId, exclude) => {
 
 const P = C.PERM;
 const REQ = { required: true };
+
+/** पाठवला → अहवाल dates of a sample, and a result only once the report has come. */
+const sampleDates = (b) => {
+  notFuture(b, 'sampleDate', 'नमुना दिनांक');
+  if (b.sentDate && b.sentDate < b.sampleDate) throw invalid('sentDate', 'नमुना घेतल्यानंतरची तारीख हवी');
+  if (b.result === 'pending') b.reportDate = null;
+  else if (!b.reportDate) throw invalid('reportDate', 'अहवाल दिनांक निवडा');
+  if (b.reportDate) {
+    if (b.reportDate < (b.sentDate || b.sampleDate)) throw invalid('reportDate', 'नमुना पाठवल्यानंतरची तारीख हवी');
+    notFuture(b, 'reportDate', 'अहवाल दिनांक');
+  }
+};
+/**
+ * The balance of a stock or fund may not go below zero on any day. `signOf(row)` = the signed amount (in hundredths)
+ * of a saved row; `entry` = { date, sign } of the row being saved, left out when one is deleted.
+ */
+const staysPositive = (rows, signOf, entry) => {
+  const list = rows.map((r) => ({ date: day(r.entry_date), sign: signOf(r) }));
+  if (entry) list.push(entry);
+  // same day: what comes in counts before what goes out
+  list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b.sign - a.sign));
+  let bal = 0;
+  return list.every((x) => { bal += x.sign; return bal >= 0; });
+};
+const tclSign = (kind, qty) => (kind === 'provision' ? 0 : kind === 'used' ? -paise(qty) : paise(qty));
+const fcSign = (kind, amount) => (kind === 'spent' ? -paise(amount) : paise(amount));
+const others = (table, gpId, exclude) => live(table, gpId).where('is_active', 1).modify((q) => { if (exclude) q.whereNot('id', exclude); });
+/** What was already used or spent must still be covered once this entry is gone (deleted or made inactive). */
+const tclWithout = async (gpId, row) => {
+  if (!staysPositive(await others('pr_tcl_stock', gpId, row.id), (r) => tclSign(r.kind, r.quantity))) throw ApiError.conflict('ही पावडर वापरलेली आहे — आधी वापराची नोंद हटवा');
+};
+const fcWithout = async (gpId, row) => {
+  const rows = (await others('pr_fc15_entries', gpId, row.id)).filter((r) => r.part === row.part);
+  if (!staysPositive(rows, (r) => fcSign(r.kind, r.amount))) throw ApiError.conflict('हा निधी खर्च झालेला आहे — आधी खर्चाची नोंद हटवा');
+};
 const PERIOD_OF = [['fromDate', 'date', 'निवड / रुजू दिनांक', REQ], ['toDate', 'date', 'पर्यंत दिनांक']];
 
 const approvals = (kind, path, noun) => ({
@@ -571,6 +647,110 @@ const SPECS = [
   },
   letters('reg-inward', 'reg_inward', 'आवक नोंद', 'कोणाकडून आले'),
   letters('reg-outward', 'reg_outward', 'जावक नोंद', 'कोणास पाठवले'),
+  /* ---- मासिक प्रगती अहवाल (reports in progress.js) ---- */
+  {
+    path: 'pr-dvdf-demands', perm: P.progress, table: 'pr_dvdf_demands', noun: 'अंशदान मागणी',
+    fields: [
+      ['financialYearId', 'ref', 'आर्थिक वर्ष', { ...REQ, to: 'year' }], ['orderNo', 'text', 'मागणी पत्र / आदेश क्रमांक', { max: 60 }], ['orderDate', 'date', 'मागणी पत्र दिनांक'],
+      ['arrears', 'money', 'मागील थकबाकी', { default: 0 }], ['currentAmount', 'money', 'चालू वर्षाची मागणी', REQ], ['remarks', 'text', 'शेरा', { max: 255 }],
+    ],
+    search: ['order_no'], sort: ['currentAmount'], filterBy: 'financialYearId', unique: [['financialYearId'], 'financialYearId', 'या वर्षाची मागणी आधीच नोंदवलेली आहे'],
+    option: (r) => ({ id: r.id, label: r.r_financial_year_id_label }),
+  },
+  {
+    path: 'pr-inspections', perm: P.progress, table: 'pr_inspections', noun: 'दफ्तर तपासणी',
+    fields: [
+      ['inspectionDate', 'date', 'तपासणी दिनांक', REQ], ['officerPost', 'INSPECTORS', 'तपासणी अधिकाऱ्यांचे पद', REQ], ['officerName', 'text', 'तपासणी अधिकाऱ्यांचे नाव', REQ],
+      ['points', 'int', 'काढलेले मुद्दे', { default: 0 }], ['complied', 'int', 'पूर्तता केलेले मुद्दे', { default: 0 }], ['compliedDate', 'date', 'पूर्तता दिनांक'],
+      ['reportFile', 'file', 'तपासणी अहवाल'], ['remarks', 'text', 'शेरा', { max: 255 }],
+    ],
+    search: ['officer_name'], sort: ['inspectionDate'], filterBy: 'officerPost', option: (r) => ({ id: r.id, label: r.officer_name }),
+    check: async (_gpId, b) => {
+      notFuture(b, 'inspectionDate', 'तपासणी दिनांक');
+      if (b.complied > b.points) throw invalid('complied', 'काढलेल्या मुद्द्यांपेक्षा जास्त नको');
+      if (!b.complied) b.compliedDate = null;
+      else if (!b.compliedDate) throw invalid('compliedDate', 'पूर्तता दिनांक निवडा');
+      if (b.compliedDate && b.compliedDate < b.inspectionDate) throw invalid('compliedDate', 'तपासणीनंतरची तारीख हवी');
+      notFuture(b, 'compliedDate', 'पूर्तता दिनांक');
+    },
+  },
+  {
+    path: 'pr-tcl-samples', perm: P.progress, table: 'pr_tcl_samples', noun: 'टी.सी.एल. नमुना',
+    fields: [
+      ['sampleDate', 'date', 'नमुना दिनांक', REQ], ['sampleNo', 'text', 'नमुना क्रमांक', { max: 40 }], ['place', 'text', 'नमुना कोठून घेतला', { ...REQ, max: 200 }],
+      ['labName', 'text', 'प्रयोगशाळा', { max: 150 }], ['sentDate', 'date', 'प्रयोगशाळेस पाठवल्याचा दिनांक'], ['result', 'TCL_RESULT', 'तपासणी निष्कर्ष', REQ], ['reportDate', 'date', 'अहवाल दिनांक'],
+      ['chlorinePct', 'money', 'क्लोरीनचे प्रमाण (%)'], ['actionTaken', 'text', 'केलेली कार्यवाही', { max: 255 }], ['reportFile', 'file', 'प्रयोगशाळा अहवाल'], ['remarks', 'text', 'शेरा', { max: 255 }],
+    ],
+    search: ['place', 'sample_no', 'lab_name'], sort: ['sampleDate'], filterBy: 'result', option: (r) => ({ id: r.id, label: r.place }),
+    check: async (_gpId, b) => {
+      sampleDates(b);
+      if (b.chlorinePct !== null && b.chlorinePct > 100) throw invalid('chlorinePct', '१०० पेक्षा जास्त नको');
+    },
+  },
+  {
+    path: 'pr-water-samples', perm: P.progress, table: 'pr_water_samples', noun: 'पाणी नमुना',
+    fields: [
+      ['sampleDate', 'date', 'नमुना दिनांक', REQ], ['sampleNo', 'text', 'नमुना क्रमांक', { max: 40 }], ['sourceType', 'WATER_SOURCES', 'स्रोताचा प्रकार', REQ], ['sourceName', 'text', 'पाण्याचा स्रोत / ठिकाण', { ...REQ, max: 200 }],
+      ['labName', 'text', 'प्रयोगशाळा', { max: 150 }], ['sentDate', 'date', 'प्रयोगशाळेस पाठवल्याचा दिनांक'], ['result', 'WATER_RESULT', 'तपासणी निष्कर्ष', REQ], ['reportDate', 'date', 'अहवाल दिनांक'],
+      ['actionTaken', 'text', 'दूषित असल्यास केलेली कार्यवाही', { max: 255 }], ['actionDate', 'date', 'कार्यवाही दिनांक'], ['reportFile', 'file', 'प्रयोगशाळा अहवाल'], ['remarks', 'text', 'शेरा', { max: 255 }],
+    ],
+    search: ['source_name', 'sample_no', 'lab_name'], sort: ['sampleDate'], filterBy: 'result', option: (r) => ({ id: r.id, label: r.source_name }),
+    check: async (_gpId, b) => {
+      sampleDates(b);
+      if (b.actionDate && !b.actionTaken) throw invalid('actionTaken', 'केलेली कार्यवाही लिहा');
+      if (b.actionTaken && !b.actionDate) throw invalid('actionDate', 'कार्यवाही दिनांक निवडा');
+      if (b.actionDate && b.actionDate < b.sampleDate) throw invalid('actionDate', 'नमुना घेतल्यानंतरची तारीख हवी');
+      notFuture(b, 'actionDate', 'कार्यवाही दिनांक');
+    },
+  },
+  {
+    path: 'pr-tcl-stock', perm: P.progress, table: 'pr_tcl_stock', noun: 'टी.सी.एल. पावडर नोंद',
+    fields: [
+      ['entryDate', 'date', 'दिनांक', REQ], ['kind', 'TCL_KINDS', 'नोंदीचा प्रकार', REQ], ['quantity', 'money', 'परिमाण (किलो)', { default: 0 }], ['amount', 'money', 'रक्कम', { default: 0 }],
+      ['supplier', 'text', 'पुरवठादार'], ['billNo', 'text', 'बिल / प्रमाणक क्रमांक', { max: 60 }], ['remarks', 'text', 'शेरा', { max: 255 }],
+    ],
+    search: ['supplier', 'bill_no'], sort: ['entryDate', 'quantity', 'amount'], filterBy: 'kind', option: (r) => ({ id: r.id, label: day(r.entry_date) }),
+    check: async (gpId, b, exclude) => {
+      notFuture(b, 'entryDate', 'दिनांक');
+      if (b.kind === 'provision') b.quantity = 0;
+      else if (!b.quantity) throw invalid('quantity', 'परिमाण (किलो) आवश्यक');
+      if (['provision', 'purchase'].includes(b.kind) && !b.amount) throw invalid('amount', 'रक्कम आवश्यक');
+      if (['opening', 'used'].includes(b.kind)) b.amount = 0;
+      const rows = await others('pr_tcl_stock', gpId, exclude);
+      if (!staysPositive(rows, (r) => tclSign(r.kind, r.quantity), { date: b.entryDate, sign: tclSign(b.kind, b.quantity) })) throw invalid('quantity', 'या दिनांकास इतका साठा शिल्लक नाही');
+    },
+    beforeDelete: tclWithout,
+    beforeStatus: async (gpId, row, on) => {
+      if (!on) return tclWithout(gpId, row);
+      const entry = { date: day(row.entry_date), sign: tclSign(row.kind, row.quantity) };
+      if (!staysPositive(await others('pr_tcl_stock', gpId, row.id), (r) => tclSign(r.kind, r.quantity), entry)) throw ApiError.conflict('या दिनांकास इतका साठा शिल्लक नाही');
+    },
+  },
+  {
+    path: 'pr-fc15-entries', perm: P.progress, table: 'pr_fc15_entries', noun: 'वित्त आयोग नोंद',
+    fields: [
+      ['entryDate', 'date', 'दिनांक', REQ], ['kind', 'FC15_KINDS', 'नोंदीचा प्रकार', REQ], ['part', 'FC15_PARTS', 'निधीचा प्रकार', REQ], ['amount', 'money', 'रक्कम', { ...REQ, min: 0.01 }],
+      ['workId', 'ref', 'काम', { to: 'work' }], ['purpose', 'text', 'तपशील', { max: 255 }], ['refNo', 'text', 'पावती / प्रमाणक क्रमांक', { max: 60 }], ['remarks', 'text', 'शेरा', { max: 255 }],
+    ],
+    search: ['purpose', 'ref_no'], sort: ['entryDate', 'amount'], filterBy: 'kind', option: (r) => ({ id: r.id, label: day(r.entry_date) }),
+    check: async (gpId, b, exclude) => {
+      notFuture(b, 'entryDate', 'दिनांक');
+      if (b.kind !== 'spent') b.workId = null;
+      else if (!b.workId && !b.purpose) throw invalid('purpose', 'काम निवडा किंवा खर्चाचा तपशील लिहा');
+      const rows = await others('pr_fc15_entries', gpId, exclude);
+      const fine = (part, entry) => staysPositive(rows.filter((r) => r.part === part), (r) => fcSign(r.kind, r.amount), entry);
+      if (!fine(b.part, { date: b.entryDate, sign: fcSign(b.kind, b.amount) })) throw invalid('amount', `या दिनांकास ${C.labelOf(L.FC15_PARTS, b.part)} इतका शिल्लक नाही`);
+      // an edit can also move money out of the other part
+      const other = L.FC15_PARTS.find((x) => x.value !== b.part);
+      if (exclude && !fine(other.value)) throw invalid('part', `${other.label} मधून खर्च झालेला आहे`);
+    },
+    beforeDelete: fcWithout,
+    beforeStatus: async (gpId, row, on) => {
+      if (!on) return fcWithout(gpId, row);
+      const rows = (await others('pr_fc15_entries', gpId, row.id)).filter((r) => r.part === row.part);
+      if (!staysPositive(rows, (r) => fcSign(r.kind, r.amount), { date: day(row.entry_date), sign: fcSign(row.kind, row.amount) })) throw ApiError.conflict('या दिनांकास इतका निधी शिल्लक नाही');
+    },
+  },
   /* ---- पाणी मीटर ---- */
   {
     path: 'meter-rates', perm: P.waterMeter, table: 'meter_rates', noun: 'मीटर पाणी दर',

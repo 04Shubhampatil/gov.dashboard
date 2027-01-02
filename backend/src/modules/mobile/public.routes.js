@@ -13,6 +13,7 @@ const { sha256, mobileOk, publicVillage, gpInfo, toGpInfo } = require('./shared'
 const content = require('./content');
 const { insertId } = require('../../db/dialect');
 const { dbRateStore } = require('../../utils/dbRateStore');
+const { sweepExpired } = require('../../utils/sweep');
 
 /**
  * Public part of the mobile-app API (no token):
@@ -87,6 +88,7 @@ router.post('/otp/request', limiter(8, 15), validate({ body: z.object({ gpId: id
   const g = await gpInfo(gpId);
   if (!g || !g.is_active) throw ApiError.validation([{ field: 'gpId', message: 'ग्रामपंचायत निवडा' }]);
 
+  await sweepExpired();
   // one live code per mobile + village; a new request replaces the old one
   await db('otp_codes').where({ mobile: m, grampanchayat_id: gpId, purpose: 'login' }).whereNull('used_at').update({ used_at: new Date() });
   const code = String(crypto.randomInt(0, 10000)).padStart(4, '0');

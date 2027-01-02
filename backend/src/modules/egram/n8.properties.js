@@ -477,9 +477,14 @@ router.patch('/:id/status', allow(P, 'toggle'), validate({ params: idParam, body
 });
 
 router.delete('/:id', allow(P, 'delete'), validate({ params: idParam }), async (req, res) => {
-  await getProperty(req.gp.id, req.valid.params.id);
+  const propId = req.valid.params.id;
+  await getProperty(req.gp.id, propId);
+  // every नमुना १० receipt hangs on a नमुना ९ demand, so the demand check covers both
+  if (await db('n9_demands').where('property_id', propId).first('id')) {
+    throw ApiError.conflict('या मालमत्तेची कर मागणी / पावती नोंदवलेली आहे; हटवता येणार नाही. निष्क्रिय करा.');
+  }
   // property_key cleared so the number can be reused
-  await db('properties').where('id', req.valid.params.id).update({ deleted_at: new Date(), property_key: null, updated_by: req.user.id });
+  await db('properties').where('id', propId).update({ deleted_at: new Date(), property_key: null, updated_by: req.user.id });
   ok(res, {}, undefined, 'Deleted');
 });
 

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar, { RAIL_WIDTH, SIDEBAR_WIDTH } from './Sidebar';
 import Topbar from './Topbar';
 import PasswordBanner from './PasswordBanner';
+import ErrorBoundary from '../ErrorBoundary';
 
 const RAIL_KEY = 'gd_sidebar_rail';
 
@@ -40,7 +41,12 @@ export default function AppShell() {
         <Topbar onOpenMobile={() => setMobileOpen(true)} onToggleRail={toggleRail} />
         <main id="main" className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
           <PasswordBanner />
-          <Outlet />
+          {/* pages are downloaded when opened; one broken page leaves the menu working */}
+          <ErrorBoundary resetKey={pathname}>
+            <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-white dark:bg-slate-900" aria-busy="true" aria-label="लोड होत आहे" />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>

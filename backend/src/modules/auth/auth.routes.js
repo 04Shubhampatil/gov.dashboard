@@ -14,6 +14,7 @@ const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
   store: dbRateStore('login'),
+  skipSuccessfulRequests: true, // an office shares one address: only failed attempts count
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: (_req, res) => res.status(429).json({ success: false, error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Try again later.' } }),

@@ -9,6 +9,7 @@ const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { checkFyDate, optRealDate } = require('./fyDate');
 const { insertId, textSql } = require('../../db/dialect');
 
 /**
@@ -44,7 +45,7 @@ const voucherSchema = z
     expenseType: z.enum(C.values(C.EXPENSE_TYPES), { message: 'खर्च प्रकार निवडा' }),
     purpose: z.string({ message: 'कोणत्या कारणासाठी ते लिहा' }).trim().min(1, 'कोणत्या कारणासाठी ते लिहा').max(255),
     resolutionNo: optStr(60),
-    resolutionDate: optDate,
+    resolutionDate: optRealDate,
     budgetProvision: defAmt,
     previousExpense: defAmt,
     itemId: optId,
@@ -73,11 +74,11 @@ const voucherSchema = z
     bankId: optId,
     chequeBookId: optId,
     chequeNo: z.preprocess(blank, z.coerce.number().int().min(1).max(999_999_999).optional()).transform((v) => v ?? null),
-    paymentDate: optDate,
+    paymentDate: optRealDate,
     ref1: optStr(60),
     ref2: optStr(60),
     schemeNo: optStr(60),
-    schemeDate: optDate,
+    schemeDate: optRealDate,
   })
   .superRefine((b, ctx) => {
     if (!b.supplierId && !b.payeeName) ctx.addIssue({ code: 'custom', path: ['supplierId'], message: 'कोणास अदा केले ते निवडा' });
@@ -207,6 +208,7 @@ async function nextVoucherNo(gpId, fyId, fundId, trx = db) {
 
 async function checkRefs(gpId, b, trx) {
   if (!(await trx('financial_years').where('id', b.financialYearId).first('id'))) throw ApiError.validation([{ field: 'financialYearId', message: 'आर्थिक वर्ष अस्तित्वात नाही' }]);
+  await checkFyDate(trx, b.financialYearId, b.expenseDate, 'expenseDate', 'खर्च दिनांक');
   if (!(await trx('m_fund_names').where('id', b.fundId).whereNull('deleted_at').first('id'))) throw ApiError.validation([{ field: 'fundId', message: 'फंड सापडला नाही' }]);
   const acc = await trx('m_up_lekhashirsh').where('id', b.accountId).whereNull('deleted_at').first('id', 'transaction_type');
   if (!acc) throw ApiError.validation([{ field: 'accountId', message: 'खाते सापडले नाही' }]);
@@ -384,10 +386,11 @@ router.put('/vouchers/:id', allow(C.PERM.n12Voucher, 'edit'), validate({ params:
 /** प्रमाणक (व्हाऊचर) काढणे — mark the voucher as issued / paid out on a date. */
 router.post('/vouchers/:id/issue', allow(C.PERM.n12Issue, 'create'), validate({ params: idParam, body: z.object({ issuedDate: z.string({ message: 'व्हाउचर दिनांक आवश्यक' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'व्हाउचर दिनांक आवश्यक') }) }), async (req, res) => {
   const id = req.valid.params.id;
-  const v = await db('n12_vouchers').where({ id, grampanchayat_id: req.gp.id }).first('id', 'issued_date', 'cancelled_at');
+  const v = await db('n12_vouchers').where({ id, grampanchayat_id: req.gp.id }).first('id', 'financial_year_id', 'issued_date', 'cancelled_at');
   if (!v) throw ApiError.notFound('प्रमाणक सापडले नाही');
   if (v.cancelled_at) throw ApiError.conflict('रद्द केलेले प्रमाणक काढता येत नाही');
   if (v.issued_date) throw ApiError.conflict('हे प्रमाणक आधीच काढलेले आहे');
+  await checkFyDate(db, v.financial_year_id, req.valid.body.issuedDate, 'issuedDate', 'व्हाउचर दिनांक');
   await db('n12_vouchers').where('id', id).update({ issued_date: req.valid.body.issuedDate, issued_by: req.user.id, updated_by: req.user.id });
   ok(res, await getVoucher(req.gp.id, id), undefined, 'प्रमाणक काढले');
 });

@@ -1977,6 +1977,7 @@ DEFS.push(
 );
 // a नमुना २० work that built an asset can't be deleted
 DEFS.find((d) => d.path === 'n20-works').refs.push(['n22_assets', 'work_id']);
+DEFS.find((d) => d.path === 'n20-works').refs.push(['pr_fc15_entries', 'work_id']);
 
 /* ---- नमुना २३ — रस्त्यांची नोंदवही ---- */
 const SURFACES = [
@@ -3165,6 +3166,7 @@ function masterRouter(def) {
   router.patch('/:id/status', allow(def.perm, 'toggle'), validate({ params: idParam, body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
     const rowId = req.valid.params.id;
     await getOne(req.gp.id, rowId);
+    if (def.beforeStatus) await def.beforeStatus(req.gp.id, await db(def.table).where('id', rowId).first(), req.valid.body.isActive);
     await db(def.table).where('id', rowId).update({ is_active: req.valid.body.isActive, ...(viaApp ? AE.statusCols(req) : {}), updated_by: req.user.id });
     ok(res, def.toApi(await getOne(req.gp.id, rowId)), undefined, 'Status updated');
   });

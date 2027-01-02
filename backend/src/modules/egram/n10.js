@@ -9,6 +9,7 @@ const { bool, num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { collectedFor, getDemand, P, R, EXTRA } = require('./n9');
 const C = require('./constants');
+const { checkFyDate, optRealDate } = require('./fyDate');
 const { insertId, numSql, textSql } = require('../../db/dialect');
 
 /**
@@ -43,7 +44,7 @@ const receiptSchema = z
     bankId: z.preprocess(blank, z.coerce.number().int().positive().optional()).transform((v) => v ?? null),
     draweeBank: optStr(150),
     chequeNo: z.preprocess(blank, z.string().trim().regex(/^\d{6}$/, 'चेक नंबर ६ अंकी').optional()).transform((v) => v ?? null),
-    chequeDate: optDate,
+    chequeDate: optRealDate,
     ref1: optStr(60),
     ref2: optStr(60),
   })
@@ -128,6 +129,7 @@ router.get('/payable', allow(C.PERM.n10Collect, 'list'), validate({ query: z.obj
     .join('gp_persons as o', 'o.id', 'x.owner_id')
     .join('gp_wards as w', 'w.id', 'x.ward_id')
     .where({ 'd.grampanchayat_id': req.gp.id, 'd.financial_year_id': req.valid.query.financialYearId })
+    .whereNull('x.deleted_at')
     .orderByRaw(`${numSql(db, 'x.property_no')}, x.property_no`)
     .select('d.id', 'd.total', 'x.property_no', 'o.name as owner', 'w.ward_no');
   const got = await collectedFor(rows.map((r) => r.id));
@@ -196,6 +198,7 @@ router.post('/receipts', allow(C.PERM.n10Collect, 'create'), validate({ body: re
   const newId = await db.transaction(async (trx) => {
     const d = await trx('n9_demands').where({ id: b.demandId, grampanchayat_id: gpId }).forUpdate().first();
     if (!d) throw ApiError.validation([{ field: 'demandId', message: 'कर मागणी सापडली नाही' }]);
+    await checkFyDate(trx, d.financial_year_id, b.receiptDate, 'receiptDate', 'वसूल दिनांक');
     const book = await trx('gp_receipt_books').where({ id: b.bookId, grampanchayat_id: gpId, namuna: '10', is_active: 1 }).whereNull('deleted_at').forUpdate().first();
     if (!book) throw ApiError.validation([{ field: 'bookId', message: 'पावती बुक सापडले नाही' }]);
     if (b.receiptNo < book.from_no || b.receiptNo > book.to_no) {
@@ -273,7 +276,9 @@ router.post(
     const r = await db('n10_receipts').where({ id, grampanchayat_id: req.gp.id }).first('id', 'cancelled_at');
     if (!r) throw ApiError.notFound('पावती सापडली नाही');
     if (r.cancelled_at) throw ApiError.conflict('ही पावती आधीच रद्द केली आहे');
-    await db('n10_receipts').where('id', id).update({ cancelled_at: new Date(), cancel_reason: req.valid.body.reason, cancelled_by: req.user.id, updated_by: req.user.id });
+    // the condition is repeated in the update, so of several requests at the same moment only one succeeds
+    const done = await db('n10_receipts').where('id', id).whereNull('cancelled_at').update({ cancelled_at: new Date(), cancel_reason: req.valid.body.reason, cancelled_by: req.user.id, updated_by: req.user.id });
+    if (!done) throw ApiError.conflict('ही पावती आधीच रद्द केली आहे');
     ok(res, await getReceipt(req.gp.id, id), undefined, 'पावती रद्द केली');
   },
 );

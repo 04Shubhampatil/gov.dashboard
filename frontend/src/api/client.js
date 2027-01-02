@@ -22,7 +22,20 @@ export function setAuthFailureHandler(fn) {
   onAuthFailure = fn;
 }
 
-async function refreshTokens() {
+/**
+ * `usedAccess` = the access token the server refused. Tabs of one browser share the stored tokens, so they refresh one
+ * at a time; a tab that had to wait finds the new token already there and uses it.
+ */
+function refreshTokens(usedAccess) {
+  const run = async () => {
+    const stored = tokenStore.getAccess();
+    if (stored && usedAccess && stored !== usedAccess) return stored;
+    return requestTokens();
+  };
+  return navigator.locks ? navigator.locks.request(`gd-refresh-${tokenStore.getPortal()}`, run) : run();
+}
+
+async function requestTokens() {
   const refreshToken = tokenStore.getRefresh();
   if (!refreshToken) throw new Error('No refresh token');
   // plain axios: no interceptors, so a failing refresh cannot loop
@@ -45,7 +58,7 @@ client.interceptors.response.use(
       original._retry = true;
       try {
         // one refresh in flight; concurrent 401s wait on the same promise
-        refreshPromise = refreshPromise || refreshTokens().finally(() => { refreshPromise = null; });
+        refreshPromise = refreshPromise || refreshTokens(String(original.headers?.Authorization || '').slice(7)).finally(() => { refreshPromise = null; });
         const newToken = await refreshPromise;
         original.headers.Authorization = `Bearer ${newToken}`;
         return client(original);
@@ -73,7 +86,8 @@ export const unwrapList = (res) => ({ data: res.data?.data || [], meta: res.data
 /** Normalise an axios error into `{ code, message, details }`. */
 export function apiError(err) {
   const e = err?.response?.data?.error;
-  if (e) return { code: e.code, message: e.message, details: e.details || [] };
+  // requestId: the number to look up in Error नोंदी
+  if (e) return { code: e.code, message: e.requestId ? `${e.message} (त्रुटी क्र. ${e.requestId})` : e.message, details: e.details || [] };
   if (err?.response) return { code: 'HTTP_' + err.response.status, message: err.message, details: [] };
   return { code: 'NETWORK_ERROR', message: 'सर्व्हरशी संपर्क होऊ शकला नाही (Network error)', details: [] };
 }

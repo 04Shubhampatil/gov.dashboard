@@ -8,6 +8,7 @@ const { permissionsForUser } = require('../roles/permissions.service');
 const { getSessionUser } = require('../users/users.service');
 const { portalOfRole } = require('../../config/modules');
 const { insertId } = require('../../db/dialect');
+const { sweepExpired } = require('../../utils/sweep');
 
 const PORTAL_MSG = {
   admin: 'हे खाते ग्रामपंचायत पोर्टलचे आहे. प्रशासन पॅनेलवर लॉगिन करता येणार नाही.',
@@ -15,12 +16,21 @@ const PORTAL_MSG = {
 };
 
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
+/** Two tabs of one browser can send the same refresh token at the same moment; for this long the second one is not taken for a thief. */
+const REUSE_GRACE_MS = 30_000;
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 function signAccessToken(user, portal) {
   return jwt.sign({ sub: user.id, rid: user.role_id, tv: user.token_version, prt: portal }, env.jwt.accessSecret, {
     expiresIn: env.jwt.accessExpiresIn,
   });
+}
+
+/** A token replaced just now, whose replacement has not been ended by a logout, password change or deactivation. */
+async function justRotated(trx, row) {
+  if (!row.replaced_by || Date.now() - new Date(row.revoked_at).getTime() > REUSE_GRACE_MS) return false;
+  const next = await trx('refresh_tokens').where('id', row.replaced_by).first('revoked_at', 'replaced_by');
+  return Boolean(next) && (!next.revoked_at || Boolean(next.replaced_by));
 }
 
 async function issueRefreshToken(trx, userId, ctx) {
@@ -78,6 +88,7 @@ async function login({ login: identifier, password, deviceName, portal: asked },
     return buildTokens(trx, user, { ...ctx, deviceName, portal });
   });
 
+  await sweepExpired();
   return { ...(await sessionPayload(user.id, portal)), tokens };
 }
 
@@ -87,7 +98,8 @@ async function refresh(refreshToken, ctx) {
     const row = await trx('refresh_tokens').where('token_hash', hash).forUpdate().first();
     if (!row) throw ApiError.unauthorized('Invalid refresh token');
 
-    if (row.revoked_at) {
+    const late = Boolean(row.revoked_at) && (await justRotated(trx, row));
+    if (row.revoked_at && !late) {
       // Reuse of a rotated token = likely theft. Kill every session for this user.
       // Return (not throw) so this revocation commits; the error is raised after the transaction.
       await trx('refresh_tokens').where('user_id', row.user_id).whereNull('revoked_at').update({ revoked_at: new Date() });
@@ -103,7 +115,7 @@ async function refresh(refreshToken, ctx) {
     if (!user || !user.is_active || !user.role_active) throw ApiError.unauthorized('Account is inactive');
 
     const { tokens, refreshId } = await buildTokens(trx, user, { ...ctx, deviceName: row.device_name, portal: row.portal });
-    await trx('refresh_tokens').where('id', row.id).update({ revoked_at: new Date(), replaced_by: refreshId });
+    if (!late) await trx('refresh_tokens').where('id', row.id).update({ revoked_at: new Date(), replaced_by: refreshId });
     return { tokens };
   });
 
@@ -120,6 +132,9 @@ async function changePassword(userId, { currentPassword, newPassword }) {
   const user = await db('users').where('id', userId).first('password_hash');
   if (!(await bcrypt.compare(currentPassword, user.password_hash))) {
     throw ApiError.validation([{ field: 'currentPassword', message: 'Current password is incorrect' }]);
+  }
+  if (newPassword === currentPassword) {
+    throw ApiError.validation([{ field: 'newPassword', message: 'नवीन पासवर्ड जुन्यापेक्षा वेगळा हवा' }]);
   }
   await db.transaction(async (trx) => {
     await trx('users').where('id', userId).update({

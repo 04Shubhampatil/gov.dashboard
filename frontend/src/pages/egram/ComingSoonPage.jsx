@@ -1,12 +1,15 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { Construction } from 'lucide-react';
 import { soonTitle } from '../../config/egramMenu';
+import { PROGRESS_REPORTS } from '../../config/progressReports';
 import { EmptyState } from '../../components/ui';
 
 /** Placeholder for e-Gram screens that are listed in the menu but not built yet. */
 export default function ComingSoonPage() {
   const { slug } = useParams();
   const link = soonTitle(slug);
+  // these are built now; old links and bookmarks go to the real page
+  if (PROGRESS_REPORTS[slug]) return <Navigate to={`/gp/progress/${slug}`} replace />;
   return (
     <EmptyState
       icon={Construction}

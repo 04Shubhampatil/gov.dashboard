@@ -14,6 +14,7 @@ import {
   Receipt,
   Wallet,
 } from 'lucide-react';
+import { PROGRESS_REPORTS } from './progressReports';
 
 /**
  * Sidebar of the gram panchayat (e-Gram) workspace — same groups, sub-groups and order as the
@@ -308,24 +309,15 @@ export const EGRAM_SECTIONS = [
     group: 'दैनंदिन कामकाज',
     icon: FileBarChart,
     items: [
-      soon('pr1', 'प्रपत्र १: कर मागणी व वसुली'),
-      soon('pr2', 'प्रपत्र २: पाणीपट्टी मागणी व वसुली'),
-      soon('pr3', 'प्रपत्र ३: जिल्हा ग्राम विकास निधी अंशदान'),
-      soon('pr4', 'प्रपत्र ४: जिल्हा ग्राम विकास निधी कर्ज हप्ता'),
-      soon('pr7', 'प्रपत्र ७: लेखा शक पुर्तता'),
-      soon('pr9', 'प्रपत्र ९: दफ्तर तपासणी'),
-      soon('pr10', 'प्रपत्र १०: टी.सी.एल. नमुने'),
-      soon('pr11', 'प्रपत्र ११: दुषित पाणी नमुने'),
-      soon('pr12', 'प्रपत्र १२: पाणी शुद्धीकरण टी.सी.एल. पावडर'),
-      soon('pr13', 'प्रपत्र १३,१४: पवनचक्की व मोबाईल टॉवर कर'),
-      soon('pr15', 'प्रपत्र १५: इतर उत्पन्न वसुली'),
-      soon('pr16', 'प्रपत्र १६: मागासवर्गीय १५% खर्च'),
-      soon('pr17', 'प्रपत्र १७: महिला व बालकल्याण १०% खर्च'),
-      soon('pr18', 'प्रपत्र १८: दिव्यांग ५% खर्च'),
-      soon('pr19', 'प्रपत्र १९: ग्रामसभा अहवाल'),
-      soon('pr21', 'प्रपत्र २१: कर्मचारी माहिती'),
-      soon('pr22', 'प्रपत्र २२: सदस्य रिक्त पदे'),
-      soon('vitta-aayog-15', '१५ वा वित्त आयोग निधी'),
+      h('अहवाल'),
+      ...Object.entries(PROGRESS_REPORTS).map(([slug, r]) => page(`/gp/progress/${slug}`, r.menu, 44)),
+      h('कामकाज माहिती'),
+      page('/gp/n8/pr-dvdf-demands', 'जिल्हा ग्राम विकास निधी अंशदान मागणी', 44),
+      page('/gp/n8/pr-inspections', 'दफ्तर तपासणी नोंद', 44),
+      page('/gp/n8/pr-tcl-samples', 'टी.सी.एल. नमुने माहिती नोंद', 44),
+      page('/gp/n8/pr-water-samples', 'पाणी नमुने माहिती नोंद', 44),
+      page('/gp/n8/pr-tcl-stock', 'टी.सी.एल. पावडर खरेदी, तरतूद व वापर', 44),
+      page('/gp/n8/pr-fc15-entries', '१५ वा वित्त आयोग निधी व खर्च', 44),
     ],
   },
   {

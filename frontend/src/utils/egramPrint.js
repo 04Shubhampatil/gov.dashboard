@@ -31,7 +31,10 @@ export const PRINT_CSS = `  *{box-sizing:border-box} body{font-family:'Noto Sans
   .cancel{color:#b91c1c;font-weight:700;border:2px solid #b91c1c;display:inline-block;padding:2px 10px;transform:rotate(-6deg)}
 `;
 
-/** Opens a print window with the given body HTML (A4). The user prints or saves as PDF. */
+/**
+ * Opens a print window with the given body HTML (A4). The user prints or saves as PDF.
+ * The inline script: its sha256 is listed in the Content-Security-Policy of vercel.json: change both together.
+ */
 export function printDocument(title, bodyHtml, { landscape = false } = {}) {
   const w = window.open('', '_blank', 'width=1000,height=800');
   if (!w) throw new Error('Pop-up blocked — allow pop-ups to print');

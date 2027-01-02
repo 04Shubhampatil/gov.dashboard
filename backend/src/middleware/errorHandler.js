@@ -1,13 +1,15 @@
 const ApiError = require('../utils/ApiError');
 const env = require('../config/env');
+const { recordError, messageOf } = require('../utils/errorLog');
 
 function notFound(req, _res, next) {
   next(ApiError.notFound(`Route ${req.method} ${req.originalUrl} not found`));
 }
 
 // eslint-disable-next-line no-unused-vars
-function errorHandler(err, req, res, _next) {
+async function errorHandler(err, req, res, _next) {
   let e = err;
+  let unexpected = false;
 
   if (!(e instanceof ApiError)) {
     // MySQL codes (ER_*) and their PostgreSQL equivalents (23505 unique, 23503 foreign key, 22P02 bad number/date)
@@ -27,13 +29,18 @@ function errorHandler(err, req, res, _next) {
     } else if (e.name === 'MulterError') {
       e = ApiError.badRequest(e.message);
     } else {
-      console.error(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`, err);
+      unexpected = true;
+      console.error(`[${new Date().toISOString()}] ${req.id} ${req.method} ${req.originalUrl}`, err);
       e = new ApiError(500, 'INTERNAL_ERROR', env.isProd ? 'Something went wrong' : err.message);
     }
   }
 
   const body = { success: false, error: { code: e.code, message: e.message } };
   if (e.details) body.error.details = e.details;
+  if (unexpected) {
+    body.error.requestId = req.id;
+    await recordError({ source: 'api', requestId: req.id, method: req.method, path: req.originalUrl, message: messageOf(err), stack: err.stack, userId: req.user?.id });
+  }
   res.status(e.status || 500).json(body);
 }
 

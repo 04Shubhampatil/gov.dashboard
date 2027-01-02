@@ -13,6 +13,7 @@ import { Badge, Button, Drawer, FormField, IconButton, Input, Modal, NativeSelec
 import cn from '../../../components/ui/cn';
 import { notifySuccess, showApiError } from '../../../utils/notify';
 import { dmy, n7ReceiptHtml, printDocument, rs, useFinancialYears } from '../../../utils/egramPrint';
+import { receiptNoHint } from '../../../utils/receiptNo';
 
 const MODULE = 'legacy-13';
 const FORM_ID = 'n7-form';
@@ -207,7 +208,7 @@ function Screen() {
           <FormField id="n7-book" label="पा.पु / समान नों. क्रमांक" required error={errors.bookId}>
             <Select id="n7-book" options={books.map((b) => ({ ...b, label: b.full ? `${b.label} — संपले` : b.label }))} value={v.bookId} error={errors.bookId} isClearable={false} placeholder={books.length ? undefined : 'नमुना ७ चे पावती बुक नोंदवलेले नाही'} onChange={sel('bookId')} />
           </FormField>
-          <FormField id="n7-no" label="पावती क्रमांक" required error={errors.receiptNo}><Input id="n7-no" inputMode="numeric" value={v.receiptNo} error={errors.receiptNo} onChange={(e) => setV((s) => ({ ...s, receiptNo: e.target.value.replace(/\D/g, '') }))} /></FormField>
+          <FormField id="n7-no" label="पावती क्रमांक" required error={errors.receiptNo} hint={receiptNoHint(books.find((b) => String(b.value) === v.bookId), v.receiptNo)}><Input id="n7-no" inputMode="numeric" value={v.receiptNo} error={errors.receiptNo} onChange={(e) => setV((s) => ({ ...s, receiptNo: e.target.value.replace(/\D/g, '') }))} /></FormField>
           <FormField id="n7-jama" label="जमा प्रकार" required><NativeSelect id="n7-jama" options={JAMA} value={v.jamaType} onChange={set('jamaType')} /></FormField>
           <FormField id="n7-payer" label="जमा करणाऱ्याचे नाव" required error={errors.payerName}><Input id="n7-payer" value={v.payerName} error={errors.payerName} maxLength={150} onChange={set('payerName')} /></FormField>
           <FormField id="n7-amt" label="जमा रक्कम (₹)" required error={errors.amount}><Input id="n7-amt" inputMode="decimal" value={v.amount} error={errors.amount} onChange={(e) => setV((s) => ({ ...s, amount: dec(e.target.value) }))} /></FormField>

@@ -8,6 +8,10 @@ import { AuthProvider } from './context/AuthContext';
 import { GpProvider } from './context/GpContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ConfirmProvider } from './components/ui';
+import ErrorBoundary from './components/ErrorBoundary';
+import { watchErrors } from './utils/reportError';
+
+watchErrors();
 
 function ThemedToaster() {
   const { theme } = useTheme();
@@ -17,15 +21,17 @@ function ThemedToaster() {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          <GpProvider>
-            <ConfirmProvider>
-              <App />
-            </ConfirmProvider>
-          </GpProvider>
-        </AuthProvider>
-      </BrowserRouter>
+      <ErrorBoundary>
+        <BrowserRouter>
+          <AuthProvider>
+            <GpProvider>
+              <ConfirmProvider>
+                <App />
+              </ConfirmProvider>
+            </GpProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </ErrorBoundary>
       <ThemedToaster />
     </ThemeProvider>
   </React.StrictMode>

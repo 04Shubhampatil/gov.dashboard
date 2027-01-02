@@ -39,6 +39,7 @@ function Screen() {
   const [reloadKey, setReloadKey] = useState(0);
   const [issuing, setIssuing] = useState(null);
   const [issueDate, setIssueDate] = useState(today());
+  const [issueError, setIssueError] = useState('');
   const [cancelling, setCancelling] = useState(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,13 +58,14 @@ function Screen() {
   };
   const issue = async () => {
     setBusy(true);
+    setIssueError('');
     try {
       await api.issue(issuing.id, issueDate);
       notifySuccess(`प्रमाणक क्र. ${issuing.voucherNo} काढले`);
       setIssuing(null);
       setReloadKey((k) => k + 1);
     } catch (err) {
-      showApiError(err);
+      setIssueError(showApiError(err).details[0]?.message || '');
     } finally {
       setBusy(false);
     }
@@ -109,7 +111,7 @@ function Screen() {
         <div className="flex justify-end gap-0.5">
           <IconButton icon={Printer} label="प्रमाणक छापा" tone="brand" onClick={() => print(r)} />
           {!r.isCancelled && !r.isIssued && can(MODULE, 'edit') && <IconButton icon={Pencil} label="बदल" tone="brand" onClick={() => navigate(`/gp/n12/vouchers/${r.id}/edit`)} />}
-          {!r.isCancelled && !r.isIssued && can('legacy-91', 'create') && <IconButton icon={CheckCircle2} label="प्रमाणक काढणे (अदा)" tone="success" onClick={() => { setIssueDate(today()); setIssuing(r); }} />}
+          {!r.isCancelled && !r.isIssued && can('legacy-91', 'create') && <IconButton icon={CheckCircle2} label="प्रमाणक काढणे (अदा)" tone="success" onClick={() => { setIssueError(''); setIssueDate(today()); setIssuing(r); }} />}
           {!r.isCancelled && can(MODULE, 'delete') && <IconButton icon={Ban} label="प्रमाणक रद्द करा" tone="danger" onClick={() => setCancelling(r)} />}
         </div>
       ),
@@ -154,7 +156,7 @@ function Screen() {
           </>
         }
       >
-        <FormField id="n12-issue-date" label="व्हाउचर दिनांक" required>
+        <FormField id="n12-issue-date" label="व्हाउचर दिनांक" required error={issueError}>
           <Input id="n12-issue-date" data-autofocus type="date" max={today()} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
         </FormField>
       </Modal>

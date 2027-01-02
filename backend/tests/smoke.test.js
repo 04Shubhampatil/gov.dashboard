@@ -1,14 +1,12 @@
 /**
- * End-to-end smoke tests against a running API (npm start) with seeded data.
- * Covers the legacy-parity features in docs/PARITY.md. Writes some test data:
- * run `npm run db:reset` afterwards for a clean database.
- *
- * Run: npm test   (API_URL defaults to http://localhost:5000/api/v1)
+ * End-to-end smoke tests, covering the legacy-parity features in docs/PARITY.md. They write test data, so they are
+ * started by tests/run.js (`npm test`), which gives them an API on a database of its own.
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const API = process.env.API_URL || 'http://localhost:5000/api/v1';
+const API = process.env.API_URL;
+if (!API) throw new Error('Run `npm test`: these tests need their own database');
 const PASSWORD = process.env.SEED_ADMIN_PASSWORD || 'Admin@123';
 const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL || 'superadmin@example.com';
 const RUN = Date.now().toString().slice(-7);
@@ -50,7 +48,7 @@ test('auth: login by email (case-insensitive) and by username', async () => {
   gps = (await call('GET', '/grampanchayats?limit=50&order=asc')).data;
 });
 
-test('roles: assignable options are every active role but the super admin; create by name auto-slugs; matrix has 106 modules', async () => {
+test('roles: assignable options are every active role but the super admin; create by name auto-slugs; matrix has every module', async () => {
   const assignable = (await call('GET', '/roles/options?assignable=true')).data.map((x) => x.slug);
   for (const slug of ['admin', 'sarpanch', 'deputy-sarpanch', 'gram-sevak', 'member', 'operator']) assert.ok(assignable.includes(slug), slug);
   assert.ok(!assignable.includes('master-super-admin'));
@@ -63,10 +61,12 @@ test('roles: assignable options are every active role but the super admin; creat
   assert.match(mr.data.slug, /^role(-\d+)?$/);
 
   const perms = (await call('GET', `/roles/${r.data.id}/permissions`)).data;
-  assert.equal(perms.length, 106);
-  const legacy = perms.filter((p) => p.isLegacy);
+  assert.equal(perms.length, (await call('GET', '/modules')).data.length);
+  // the 89 modules of the old panel; modules added later (mobile app, works, water meters) have groups of their own
+  const GROUPS = ['masters', 'namuna_1', 'namuna_7', 'namuna_8', 'namuna_9', 'namuna_10', 'namuna_12'];
+  const legacy = perms.filter((p) => p.isLegacy && GROUPS.includes(p.groupKey));
   assert.equal(legacy.length, 89);
-  assert.deepEqual([...new Set(legacy.map((p) => p.groupKey))], ['masters', 'namuna_1', 'namuna_7', 'namuna_8', 'namuna_9', 'namuna_10', 'namuna_12']);
+  assert.deepEqual([...new Set(legacy.map((p) => p.groupKey))], GROUPS);
 
   const target = legacy.find((p) => p.privilegeFor === 'assesment_register');
   const saved = await call('PUT', `/roles/${r.data.id}/permissions`, { permissions: [{ moduleId: target.moduleId, list: true, create: false, edit: false, view: true, delete: false, toggle: true }] });
@@ -196,8 +196,9 @@ test('RBAC: member role cannot list users; deactivation kills the session', asyn
   const r = await call('POST', '/users', { roleId: roles.member, email: `mem${RUN}@x.com`, fullName: 'Mem', mobile: '9876500004', gender: 'male', password: 'Test@1234', grampanchayatIds: [gps[0].id] });
   assert.equal(r.status, 201, JSON.stringify(r));
   const adminToken = token;
-  // a member belongs to the gram panchayat portal: the admin login refuses it, the GP login accepts it
-  assert.equal((await call('POST', '/auth/login', { login: `mem${RUN}@x.com`, password: 'Test@1234' }, { auth: false })).status, 403);
+  // a member belongs to the gram panchayat portal: asking for the admin one is refused, the single login page picks its own
+  assert.equal((await call('POST', '/auth/login', { login: `mem${RUN}@x.com`, password: 'Test@1234', portal: 'admin' }, { auth: false })).status, 403);
+  assert.equal((await call('POST', '/auth/login', { login: `mem${RUN}@x.com`, password: 'Test@1234' }, { auth: false })).data.portal, 'gp');
   const login = await call('POST', '/auth/login', { login: `mem${RUN}@x.com`, password: 'Test@1234', portal: 'gp' }, { auth: false });
   assert.equal(login.status, 200, JSON.stringify(login));
   token = login.data.tokens.accessToken;

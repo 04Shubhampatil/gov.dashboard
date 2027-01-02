@@ -9,6 +9,7 @@ const { num } = require('../../utils/helpers');
 const { allow } = require('./gpAccess');
 const { P, R } = require('./n9');
 const C = require('./constants');
+const { checkFyDate, optRealDate } = require('./fyDate');
 const { insertId, textSql } = require('../../db/dialect');
 
 /**
@@ -231,7 +232,7 @@ const receiptSchema = z
     bankId: optId,
     draweeBank: optStr(150),
     chequeNo: z.preprocess(blank, z.string().trim().regex(/^\d{6}$/, 'चेक नंबर ६ अंकी').optional()).transform((v) => v ?? null),
-    chequeDate: optDate,
+    chequeDate: optRealDate,
     ref1: optStr(60),
     ref2: optStr(60),
   })
@@ -297,6 +298,7 @@ router.post('/receipts', allow(PERM, 'create'), validate({ body: receiptSchema }
   const newId = await db.transaction(async (trx) => {
     const d = await trx('n11_demands').where({ id: b.demandId, grampanchayat_id: gpId }).forUpdate().first();
     if (!d) throw ApiError.validation([{ field: 'demandId', message: 'मागणी सापडली नाही' }]);
+    await checkFyDate(trx, d.financial_year_id, b.receiptDate, 'receiptDate', 'वसूल दिनांक');
     const book = await trx('gp_receipt_books').where({ id: b.bookId, grampanchayat_id: gpId, namuna: '7', is_active: 1 }).whereNull('deleted_at').forUpdate().first();
     if (!book) throw ApiError.validation([{ field: 'bookId', message: 'पावती पुस्तक सापडले नाही' }]);
     if (b.receiptNo < book.from_no || b.receiptNo > book.to_no) throw ApiError.validation([{ field: 'receiptNo', message: `या पुस्तकात पावती क्र. ${book.from_no} ते ${book.to_no}` }]);
@@ -330,7 +332,9 @@ router.post('/receipts/:id/cancel', allow(PERM, 'edit'), validate({ params: idPa
   const r = await db('n11_receipts').where({ id, grampanchayat_id: req.gp.id }).first('id', 'cancelled_at');
   if (!r) throw ApiError.notFound('पावती सापडली नाही');
   if (r.cancelled_at) throw ApiError.conflict('ही पावती आधीच रद्द केली आहे');
-  await db('n11_receipts').where('id', id).update({ cancelled_at: new Date(), cancel_reason: req.valid.body.reason, cancelled_by: req.user.id, updated_by: req.user.id });
+  // the condition is repeated in the update, so of several requests at the same moment only one succeeds
+  const done = await db('n11_receipts').where('id', id).whereNull('cancelled_at').update({ cancelled_at: new Date(), cancel_reason: req.valid.body.reason, cancelled_by: req.user.id, updated_by: req.user.id });
+  if (!done) throw ApiError.conflict('ही पावती आधीच रद्द केली आहे');
   ok(res, await getReceipt(req.gp.id, id), undefined, 'पावती रद्द केली');
 });
 

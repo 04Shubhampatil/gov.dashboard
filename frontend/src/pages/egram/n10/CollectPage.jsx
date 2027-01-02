@@ -11,6 +11,7 @@ import { Button, Card, EmptyState, FormField, Input, NativeSelect, Select } from
 import cn from '../../../components/ui/cn';
 import { notifySuccess, showApiError } from '../../../utils/notify';
 import { printDocument, receiptHtml, rs, useFinancialYears } from '../../../utils/egramPrint';
+import { receiptNoHint } from '../../../utils/receiptNo';
 
 const MODULE = 'legacy-74';
 const MODES = [
@@ -204,7 +205,7 @@ function Screen() {
               <FormField id="c-book" label="पुस्तक क्रमांक" required error={errors.bookId}>
                 <Select id="c-book" options={books.map((b) => ({ ...b, label: b.full ? `${b.label} — संपले` : b.label }))} value={v.bookId} error={errors.bookId} isClearable={false} onChange={(x) => setV((s) => ({ ...s, bookId: String(x) }))} />
               </FormField>
-              <FormField id="c-no" label="पावती क्रमांक" required error={errors.receiptNo} hint={book ? `या बुकमध्ये ${book.label.replace(/.*\(|\)/g, '')} · पुढील: ${book.nextNo ?? '—'}` : undefined}>
+              <FormField id="c-no" label="पावती क्रमांक" required error={errors.receiptNo} hint={book && <>या बुकमध्ये {book.label.replace(/.*\(|\)/g, '')} · {receiptNoHint(book, v.receiptNo)}</>}>
                 <Input id="c-no" inputMode="numeric" value={v.receiptNo} error={errors.receiptNo} onChange={(e) => setV((s) => ({ ...s, receiptNo: e.target.value.replace(/\D/g, '') }))} />
               </FormField>
             </div>

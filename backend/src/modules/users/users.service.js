@@ -330,8 +330,16 @@ async function updateUser(id, body, actorId, { trx: trxIn, mergeGps = false } = 
   return getUserById(id);
 }
 
+/** Another user may not switch off, verify, re-picture or delete the super admin. */
+async function notSuperAdmin(id, actorId) {
+  if (id === actorId) return;
+  const u = await db('users as u').join('roles as r', 'r.id', 'u.role_id').where('u.id', id).whereNull('u.deleted_at').first('r.slug');
+  if (u?.slug === SUPER_ADMIN_SLUG) throw ApiError.forbidden('Super admin चे खाते इतरांना बदलता किंवा हटवता येत नाही');
+}
+
 async function setStatus(id, isActive, actorId) {
   if (id === actorId && !isActive) throw ApiError.badRequest('You cannot deactivate your own account');
+  await notSuperAdmin(id, actorId);
   const patch = { is_active: isActive, updated_by: actorId };
   if (!isActive) patch.token_version = db.raw('token_version + 1');
   const n = await db('users').where('id', id).whereNull('deleted_at').update(patch);
@@ -341,12 +349,14 @@ async function setStatus(id, isActive, actorId) {
 }
 
 async function setVerification(id, isVerified, actorId) {
+  await notSuperAdmin(id, actorId);
   const n = await db('users').where('id', id).whereNull('deleted_at').update({ is_verified: isVerified, updated_by: actorId });
   if (!n) throw ApiError.notFound('User not found');
   return getUserById(id);
 }
 
 async function setProfilePic(id, filename, actorId) {
+  await notSuperAdmin(id, actorId);
   const user = await db('users').where('id', id).whereNull('deleted_at').first('profile_pic');
   if (!user) throw ApiError.notFound('User not found');
   await db('users').where('id', id).update({ profile_pic: filename, updated_by: actorId });
@@ -355,6 +365,7 @@ async function setProfilePic(id, filename, actorId) {
 
 async function removeUser(id, actorId) {
   if (id === actorId) throw ApiError.badRequest('You cannot delete your own account');
+  await notSuperAdmin(id, actorId);
   const n = await db('users').where('id', id).whereNull('deleted_at').update({
     deleted_at: new Date(), email_key: null, username_key: null, is_active: false, token_version: db.raw('token_version + 1'), updated_by: actorId,
   });

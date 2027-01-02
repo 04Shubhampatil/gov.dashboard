@@ -148,6 +148,7 @@ gp.use('/n21', require('./n21').router);
 gp.use('/n28', require('./n28').router);
 gp.use('/n29', require('./n29').router);
 gp.use('/n26', require('./n26').router);
+gp.use('/progress', require('./progress'));
 
 /**
  * असेसमेंट रजिस्टर — the printed नमुना ८ register, optionally by ward / road.

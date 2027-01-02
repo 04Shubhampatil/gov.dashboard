@@ -24,7 +24,7 @@ Feature parity with the legacy panel is documented in [`../docs/PARITY.md`](../d
 | `npm run seed` | Idempotent seed (safe to re-run) |
 | `npm run db:reset` | Drop everything, migrate, seed |
 | `npm run import:gp -- file.csv` | Bulk-load the official LGD Gram Panchayat list |
-| `npm test` | End-to-end parity tests against a running API (writes test data; run `db:reset` after) |
+| `npm test` | End-to-end parity tests on a throw-away database (`<DB_NAME>_test`, made and dropped by the run) |
 
 ## Architecture
 

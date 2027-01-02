@@ -205,6 +205,10 @@ export const egramApi = {
   n26: (gpId) => ({
     statement: (params) => client.get(`/egram/${gpId}/n26/statement`, { params }).then(unwrap),
   }),
+  /** मासिक प्रगती अहवाल (प्रपत्र १ ते २२, १५ वा वित्त आयोग). */
+  progress: (gpId) => ({
+    report: (slug, params) => client.get(`/egram/${gpId}/progress/${slug}`, { params }).then(unwrap),
+  }),
   /** नमुना २९ — कर्ज परतफेड नोंदवही. */
   n29: (gpId) => ({
     register: (params) => client.get(`/egram/${gpId}/n29/register`, { params }).then(unwrap),

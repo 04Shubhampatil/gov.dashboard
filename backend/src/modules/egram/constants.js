@@ -112,6 +112,8 @@ const PERM = {
   sabha: ['mobile-sabha'],
   registers: ['mobile-registers'],
   innovations: ['legacy-44'],
+  // मासिक प्रगती अहवाल (प्रपत्र १ ते २२, १५ वा वित्त आयोग) — not in the legacy matrix; follows the नमुना ८ register right
+  progress: ['legacy-44'],
   // नमुना ८ फेरफार, आकारणी व प्रमाणीकरण; नमुना ९ नोटीस
   n8Info: ['legacy-31'],
   n8TransferReport: ['legacy-33'],

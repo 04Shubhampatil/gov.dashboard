@@ -4,83 +4,86 @@ import { useAuth } from './context/AuthContext';
 import AppShell from './components/layout/AppShell';
 import { EmptyState } from './components/ui';
 import LoginPage from './pages/LoginPage';
-import { lazy, Suspense } from 'react';
-// Charts (Recharts) are only needed here, so the dashboard loads as its own chunk.
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-import PrivilegesPage from './pages/PrivilegesPage';
-import GrampanchayatPage from './pages/GrampanchayatPage';
-import UsersPage from './pages/UsersPage';
-import GpUsersPage from './pages/GpUsersPage';
-import LightWaterTaxPage from './pages/LightWaterTaxPage';
-import ConstructionRatePage from './pages/ConstructionRatePage';
-import DepreciationRatePage from './pages/DepreciationRatePage';
-import MasterPage from './pages/MasterPage';
-import ProfilePage from './pages/ProfilePage';
-import GpDashboardPage from './pages/egram/GpDashboardPage';
-import GpMasterPage from './pages/egram/GpMasterPage';
-import PropertiesPage from './pages/egram/PropertiesPage';
-import PropertyFormPage from './pages/egram/PropertyFormPage';
-import AssessmentRegisterPage from './pages/egram/AssessmentRegisterPage';
-import PersonalRegisterPage from './pages/egram/n8/PersonalRegisterPage';
-import ComingSoonPage from './pages/egram/ComingSoonPage';
-import DemandPage from './pages/egram/n9/DemandPage';
-import DemandRegisterPage from './pages/egram/n9/DemandRegisterPage';
-import ArrearsPage from './pages/egram/n9/ArrearsPage';
-import ArrearsEntryPage from './pages/egram/n9/ArrearsEntryPage';
-import BillsPage from './pages/egram/n9/BillsPage';
-import CollectPage from './pages/egram/n10/CollectPage';
-import ReceiptsPage from './pages/egram/n10/ReceiptsPage';
-import N11DemandPage from './pages/egram/n11/N11DemandPage';
-import N11CollectPage from './pages/egram/n11/N11CollectPage';
-import N11ReceiptsPage from './pages/egram/n11/N11ReceiptsPage';
-import N11ReportPage from './pages/egram/n11/N11ReportPage';
-import N7ReceiptsPage from './pages/egram/n7/N7ReceiptsPage';
-import N7ReportPage from './pages/egram/n7/N7ReportPage';
-import N12VouchersPage from './pages/egram/n12/N12VouchersPage';
-import N12VoucherFormPage from './pages/egram/n12/N12VoucherFormPage';
-import N12ReportPage from './pages/egram/n12/N12ReportPage';
-import N1BudgetPage from './pages/egram/n1/N1BudgetPage';
-import N1ApprovePage from './pages/egram/n1/N1ApprovePage';
-import N1ReportPage from './pages/egram/n1/N1ReportPage';
-import N5DaybookPage from './pages/egram/n5/N5DaybookPage';
-import N5MonthlyPage from './pages/egram/n5/N5MonthlyPage';
-import N5kReceiptsPage from './pages/egram/n5/N5kReceiptsPage';
-import N5kTaxPage from './pages/egram/n5/N5kTaxPage';
-import N5kReconcilePage from './pages/egram/n5/N5kReconcilePage';
-import N3ReportPage from './pages/egram/n3/N3ReportPage';
-import N4StatementPage from './pages/egram/n4/N4StatementPage';
-import N6ClassificationPage from './pages/egram/n6/N6ClassificationPage';
-import N2SupplementaryPage from './pages/egram/n2/N2SupplementaryPage';
-import N2ReappropriationPage from './pages/egram/n2/N2ReappropriationPage';
-import N13RegisterPage from './pages/egram/n13/N13RegisterPage';
-import N14RegisterPage from './pages/egram/n14/N14RegisterPage';
-import N18PettyCashPage from './pages/egram/n18/N18PettyCashPage';
-import N19AttendancePage from './pages/egram/n19/N19AttendancePage';
-import N19VouchersPage from './pages/egram/n19/N19VouchersPage';
-import N19MusterPage from './pages/egram/n19/N19MusterPage';
-import N20BillsPage from './pages/egram/n20/N20BillsPage';
-import N20AbstractPage from './pages/egram/n20/N20AbstractPage';
-import N28StatementPage from './pages/egram/n28/N28StatementPage';
-import N29RegisterPage from './pages/egram/n29/N29RegisterPage';
-import N26StatementPage from './pages/egram/n26/N26StatementPage';
-import N21SalariesPage from './pages/egram/n21/N21SalariesPage';
-import N21RegisterPage from './pages/egram/n21/N21RegisterPage';
-import NoticesPage from './pages/egram/n9/NoticesPage';
-import TransfersPage from './pages/egram/n8/TransfersPage';
-import PropertyStatePage from './pages/egram/n8/PropertyStatePage';
-import RecalcPage from './pages/egram/n8/RecalcPage';
-import SummaryPage from './pages/egram/n8/SummaryPage';
-import DiffPage from './pages/egram/n8/DiffPage';
-import InfoReportPage from './pages/egram/n8/InfoReportPage';
-import ImportPage from './pages/egram/ImportPage';
-import SabhaPage from './pages/egram/sabha/SabhaPage';
-import SabhaDetailPage from './pages/egram/sabha/SabhaDetailPage';
-import WaterLedgerPage from './pages/egram/water/WaterLedgerPage';
-import CivilRegistersPage from './pages/egram/mobile/CivilRegistersPage';
-import GrievancesPage from './pages/egram/mobile/GrievancesPage';
-import CertificatesPage from './pages/egram/mobile/CertificatesPage';
-import AppContentPage from './pages/egram/mobile/AppContentPage';
-import AppUsersPage from './pages/egram/mobile/AppUsersPage';
+import lazyPage from './utils/lazyPage';
+
+// Each page is its own file, downloaded when it is opened; only the login page comes with the first load.
+const DashboardPage = lazyPage(() => import('./pages/DashboardPage'));
+const PrivilegesPage = lazyPage(() => import('./pages/PrivilegesPage'));
+const GrampanchayatPage = lazyPage(() => import('./pages/GrampanchayatPage'));
+const UsersPage = lazyPage(() => import('./pages/UsersPage'));
+const GpUsersPage = lazyPage(() => import('./pages/GpUsersPage'));
+const LightWaterTaxPage = lazyPage(() => import('./pages/LightWaterTaxPage'));
+const ConstructionRatePage = lazyPage(() => import('./pages/ConstructionRatePage'));
+const DepreciationRatePage = lazyPage(() => import('./pages/DepreciationRatePage'));
+const MasterPage = lazyPage(() => import('./pages/MasterPage'));
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage'));
+const GpDashboardPage = lazyPage(() => import('./pages/egram/GpDashboardPage'));
+const GpMasterPage = lazyPage(() => import('./pages/egram/GpMasterPage'));
+const PropertiesPage = lazyPage(() => import('./pages/egram/PropertiesPage'));
+const PropertyFormPage = lazyPage(() => import('./pages/egram/PropertyFormPage'));
+const AssessmentRegisterPage = lazyPage(() => import('./pages/egram/AssessmentRegisterPage'));
+const PersonalRegisterPage = lazyPage(() => import('./pages/egram/n8/PersonalRegisterPage'));
+const ComingSoonPage = lazyPage(() => import('./pages/egram/ComingSoonPage'));
+const DemandPage = lazyPage(() => import('./pages/egram/n9/DemandPage'));
+const DemandRegisterPage = lazyPage(() => import('./pages/egram/n9/DemandRegisterPage'));
+const ArrearsPage = lazyPage(() => import('./pages/egram/n9/ArrearsPage'));
+const ArrearsEntryPage = lazyPage(() => import('./pages/egram/n9/ArrearsEntryPage'));
+const BillsPage = lazyPage(() => import('./pages/egram/n9/BillsPage'));
+const CollectPage = lazyPage(() => import('./pages/egram/n10/CollectPage'));
+const ReceiptsPage = lazyPage(() => import('./pages/egram/n10/ReceiptsPage'));
+const N11DemandPage = lazyPage(() => import('./pages/egram/n11/N11DemandPage'));
+const N11CollectPage = lazyPage(() => import('./pages/egram/n11/N11CollectPage'));
+const N11ReceiptsPage = lazyPage(() => import('./pages/egram/n11/N11ReceiptsPage'));
+const N11ReportPage = lazyPage(() => import('./pages/egram/n11/N11ReportPage'));
+const N7ReceiptsPage = lazyPage(() => import('./pages/egram/n7/N7ReceiptsPage'));
+const N7ReportPage = lazyPage(() => import('./pages/egram/n7/N7ReportPage'));
+const N12VouchersPage = lazyPage(() => import('./pages/egram/n12/N12VouchersPage'));
+const N12VoucherFormPage = lazyPage(() => import('./pages/egram/n12/N12VoucherFormPage'));
+const N12ReportPage = lazyPage(() => import('./pages/egram/n12/N12ReportPage'));
+const N1BudgetPage = lazyPage(() => import('./pages/egram/n1/N1BudgetPage'));
+const N1ApprovePage = lazyPage(() => import('./pages/egram/n1/N1ApprovePage'));
+const N1ReportPage = lazyPage(() => import('./pages/egram/n1/N1ReportPage'));
+const N5DaybookPage = lazyPage(() => import('./pages/egram/n5/N5DaybookPage'));
+const N5MonthlyPage = lazyPage(() => import('./pages/egram/n5/N5MonthlyPage'));
+const N5kReceiptsPage = lazyPage(() => import('./pages/egram/n5/N5kReceiptsPage'));
+const N5kTaxPage = lazyPage(() => import('./pages/egram/n5/N5kTaxPage'));
+const N5kReconcilePage = lazyPage(() => import('./pages/egram/n5/N5kReconcilePage'));
+const N3ReportPage = lazyPage(() => import('./pages/egram/n3/N3ReportPage'));
+const N4StatementPage = lazyPage(() => import('./pages/egram/n4/N4StatementPage'));
+const N6ClassificationPage = lazyPage(() => import('./pages/egram/n6/N6ClassificationPage'));
+const N2SupplementaryPage = lazyPage(() => import('./pages/egram/n2/N2SupplementaryPage'));
+const N2ReappropriationPage = lazyPage(() => import('./pages/egram/n2/N2ReappropriationPage'));
+const N13RegisterPage = lazyPage(() => import('./pages/egram/n13/N13RegisterPage'));
+const N14RegisterPage = lazyPage(() => import('./pages/egram/n14/N14RegisterPage'));
+const N18PettyCashPage = lazyPage(() => import('./pages/egram/n18/N18PettyCashPage'));
+const N19AttendancePage = lazyPage(() => import('./pages/egram/n19/N19AttendancePage'));
+const N19VouchersPage = lazyPage(() => import('./pages/egram/n19/N19VouchersPage'));
+const N19MusterPage = lazyPage(() => import('./pages/egram/n19/N19MusterPage'));
+const N20BillsPage = lazyPage(() => import('./pages/egram/n20/N20BillsPage'));
+const N20AbstractPage = lazyPage(() => import('./pages/egram/n20/N20AbstractPage'));
+const N28StatementPage = lazyPage(() => import('./pages/egram/n28/N28StatementPage'));
+const ProgressReportPage = lazyPage(() => import('./pages/egram/progress/ProgressReportPage'));
+const N29RegisterPage = lazyPage(() => import('./pages/egram/n29/N29RegisterPage'));
+const N26StatementPage = lazyPage(() => import('./pages/egram/n26/N26StatementPage'));
+const N21SalariesPage = lazyPage(() => import('./pages/egram/n21/N21SalariesPage'));
+const N21RegisterPage = lazyPage(() => import('./pages/egram/n21/N21RegisterPage'));
+const NoticesPage = lazyPage(() => import('./pages/egram/n9/NoticesPage'));
+const TransfersPage = lazyPage(() => import('./pages/egram/n8/TransfersPage'));
+const PropertyStatePage = lazyPage(() => import('./pages/egram/n8/PropertyStatePage'));
+const RecalcPage = lazyPage(() => import('./pages/egram/n8/RecalcPage'));
+const SummaryPage = lazyPage(() => import('./pages/egram/n8/SummaryPage'));
+const DiffPage = lazyPage(() => import('./pages/egram/n8/DiffPage'));
+const InfoReportPage = lazyPage(() => import('./pages/egram/n8/InfoReportPage'));
+const ImportPage = lazyPage(() => import('./pages/egram/ImportPage'));
+const SabhaPage = lazyPage(() => import('./pages/egram/sabha/SabhaPage'));
+const SabhaDetailPage = lazyPage(() => import('./pages/egram/sabha/SabhaDetailPage'));
+const WaterLedgerPage = lazyPage(() => import('./pages/egram/water/WaterLedgerPage'));
+const CivilRegistersPage = lazyPage(() => import('./pages/egram/mobile/CivilRegistersPage'));
+const GrievancesPage = lazyPage(() => import('./pages/egram/mobile/GrievancesPage'));
+const CertificatesPage = lazyPage(() => import('./pages/egram/mobile/CertificatesPage'));
+const AppContentPage = lazyPage(() => import('./pages/egram/mobile/AppContentPage'));
+const AppUsersPage = lazyPage(() => import('./pages/egram/mobile/AppUsersPage'));
+const ErrorLogPage = lazyPage(() => import('./pages/ErrorLogPage'));
 
 function RequireAuth({ children }) {
   const { user, loading, loginPath } = useAuth();
@@ -121,14 +124,6 @@ function HomeRedirect() {
   return <Navigate to={portal === 'gp' ? '/gp/dashboard' : '/dashboard'} replace />;
 }
 
-function AdminDashboard() {
-  return (
-    <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-white" aria-busy="true" aria-label="लोड होत आहे" />}>
-      <DashboardPage />
-    </Suspense>
-  );
-}
-
 export default function App() {
   return (
     <Routes>
@@ -142,8 +137,9 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route path="/dashboard" element={<AdminDashboard />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/error-log" element={<Guard module="error-logs"><ErrorLogPage /></Guard>} />
         <Route path="/privileges" element={<Guard module="privileges"><PrivilegesPage /></Guard>} />
         <Route path="/masters/grampanchayat" element={<Guard module="grampanchayat"><GrampanchayatPage /></Guard>} />
         <Route path="/masters/grampanchayat/:id/users" element={<Guard module="users"><GpUsersPage /></Guard>} />
@@ -201,6 +197,7 @@ export default function App() {
         <Route path="/gp/n20/bills" element={<Guard module="legacy-44"><N20BillsPage /></Guard>} />
         <Route path="/gp/n20/abstract" element={<Guard module="legacy-44"><N20AbstractPage /></Guard>} />
         <Route path="/gp/n28/statement" element={<Guard module="legacy-44"><N28StatementPage /></Guard>} />
+        <Route path="/gp/progress/:slug" element={<Guard module="legacy-44"><ProgressReportPage /></Guard>} />
         <Route path="/gp/n29/register" element={<Guard module="legacy-44"><N29RegisterPage /></Guard>} />
         <Route path="/gp/n26/statement" element={<Guard module="legacy-44"><N26StatementPage /></Guard>} />
         <Route path="/gp/n19/attendance" element={<Guard module="legacy-44"><N19AttendancePage /></Guard>} />

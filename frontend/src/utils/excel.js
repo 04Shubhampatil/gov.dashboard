@@ -44,7 +44,10 @@ export async function readExcel(file) {
 
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** Opens a print-friendly window of the table; the user can "Save as PDF" from the print dialog. */
+/**
+ * Opens a print-friendly window of the table; the user can "Save as PDF" from the print dialog.
+ * The inline script: its sha256 is listed in the Content-Security-Policy of vercel.json: change both together.
+ */
 export function printTable(title, headers, rows) {
   const w = window.open('', '_blank', 'noopener=no,width=1100,height=800');
   if (!w) throw new Error('Pop-up blocked — allow pop-ups to export PDF');

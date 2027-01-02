@@ -10,11 +10,16 @@ const { authenticate, requirePortal } = require('./middleware/auth');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { ok } = require('./utils/response');
 const { serveUploads } = require('./config/uploads');
+const { requestId, watchProcess } = require('./utils/errorLog');
+const { batchedDbRateStore } = require('./utils/dbRateStore');
+
+watchProcess();
 
 const app = express();
 
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.use(requestId);
 app.use(helmet());
 app.use(
   cors({
@@ -26,7 +31,8 @@ app.use(
 );
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
-if (env.nodeEnv !== 'test') app.use(morgan(env.isProd ? 'combined' : 'dev'));
+morgan.token('req-id', (req) => req.id);
+if (env.nodeEnv !== 'test') app.use(morgan(env.isProd ? `:req-id ${morgan.combined}` : 'dev'));
 
 const api = express.Router();
 
@@ -34,6 +40,7 @@ api.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 3000,
+    store: batchedDbRateStore('api'),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (_req, res) => res.status(429).json({ success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } }),
@@ -75,6 +82,9 @@ api.use(authenticate);
 // dropdown lists the नमुना ८ forms need; the e-Gram API refuses admin tokens.
 const optionsOnly = (req) => req.method === 'GET' && /\/options\/?$/.test(req.path);
 const admin = requirePortal('admin');
+const errors = require('./modules/errors/errors.routes');
+api.use('/client-errors', errors.report);
+api.use('/error-logs', admin, errors.list);
 api.use('/modules', admin, require('./modules/modules/modules.routes'));
 api.use('/dashboard', admin, require('./modules/dashboard/dashboard.routes'));
 api.use('/roles', admin, require('./modules/roles/roles.routes'));
